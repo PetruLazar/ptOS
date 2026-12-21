@@ -55,8 +55,8 @@ namespace Screen
 	void applyBuffer();
 	void makeSpaceInBuffer();
 
-	Cell *const video_memory = (Cell *)0xb8000;
-	Cell *buffer = video_memory;
+	Cell * const video_memory = (Cell *)0xb8000;
+	Cell * buffer = video_memory;
 
 	void Initialize()
 	{

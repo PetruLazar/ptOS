@@ -88,6 +88,12 @@ namespace APIC
 			System::blueScreen();
 		}
 
+		// interrupts needed to be moved from PIC to APIC:
+		// timer : irq 0
+		// keyboard : irq 1
+		// AHCI controller : irq 11
+		// spurious interrupt
+
 		// temporarily fall back to legacy PIC so code can be developed further
 		PIT::ConfigureChannel(PIT::SelectChannel::channel0, PIT::OperatingMode::rateGenerator, 1000 / IRQ::ms_per_timeint);
 		Time::SelectTimer(Time::TimerSource::PIT);

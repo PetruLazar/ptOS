@@ -48,5 +48,6 @@ void unittests_run()
         }
 
         cout << "All test modules executed: " << failCount << " test modules contained failures.\n";
+		delete iterator;
     }
 }
