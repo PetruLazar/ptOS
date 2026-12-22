@@ -1,6 +1,7 @@
 #include "acpi.h"
 #include "../../utils/isriostream.h"
 #include "../../debug/verbose.h"
+#include "aml/aml.h"
 #include <string.h>
 
 using namespace std;
@@ -37,7 +38,7 @@ namespace ACPI
 	class RSDT : public GenericSDT
 	{
 	public:
-		uint tableEntries[1];
+		uint tableEntries[0];
 
 		inline qword getEntryCount() { return (header.length - sizeof(header)) / 4; }
 		inline bool checkSignature() { return GenericSDT::checkSignature("RSDT"); }
@@ -45,7 +46,7 @@ namespace ACPI
 	class XSDT : public GenericSDT
 	{
 	public:
-		qword tableEntries[1];
+		UnalignedField<qword> tableEntries[0];
 
 		inline qword getEntryCount() { return (header.length - sizeof(header)) / 8; }
 		inline bool checkSignature() { return GenericSDT::checkSignature("XSDT"); }
@@ -275,6 +276,6 @@ namespace ACPI
 
 	void testPRT()
 	{
-		AML::ExecuteMethod("_SB_PCI0_PRT");
+		
 	}
 }

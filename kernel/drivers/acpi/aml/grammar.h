@@ -12,8 +12,8 @@ namespace AML
 		Operation handler;
 	};
 
-	bool AssignValToVarUtil(AMLContext &ctx, Operation handler, ull val);
-	bool AssignToVarUtil(AMLContext &ctx, Operation handler, AMLDataObject obj);
+	// bool AssignValToVarUtil(AMLContext &ctx, Operation handler, ull val);
+	// bool AssignToVarUtil(AMLContext &ctx, Operation handler, AMLDataObject obj);
 
 	namespace Grammar
 	{
@@ -99,8 +99,6 @@ namespace AML
 		namespace StringObj { bool Parse(AMLContext &ctx); static constexpr byte opCode = 0x0d; }
 		namespace RevisionOp { bool Parse(AMLContext &ctx); static constexpr word extOpCode = 0x305b; }
 		namespace ExpressionOpcode { bool Parse(AMLContext &ctx); }
-		namespace NameSeg { bool Parse(AMLContext &ctx); }
-		namespace NameString { bool Parse(AMLContext &ctx); }
 		namespace DefBankField { bool Parse(AMLContext &ctx); static constexpr word extOpCode = 0x875b; }
 		namespace DefDataRegion { bool Parse(AMLContext &ctx); static constexpr word extOpCode = 0x885b; }
 		namespace DefExternal { bool Parse(AMLContext &ctx); static constexpr byte opCode = 0x15; }
@@ -127,6 +125,9 @@ namespace AML
 		namespace DebugObj { bool Parse(AMLContext &ctx); static constexpr word extOpCode = 0x315b; }
 		namespace UserTermObj { bool Parse(AMLContext &ctx); }
 
+		namespace MethodInvocation { bool Parse(AMLContext &ctx); }
+		namespace FieldAccess { bool Parse(AMLContext& ctx);  }
+
 		namespace Operand { bool Evaluate(AMLContext &ctx, ull &result); }
 
 		namespace ImmediateConst
@@ -145,6 +146,8 @@ namespace AML
 			static constexpr byte onesOp = 0xff;
 			template <ull val>
 			bool Parse(AMLContext &ctx);
+			template <>
+			bool Parse<0xff>(AMLContext &ctx);
 		}
 		namespace DataObject
 		{

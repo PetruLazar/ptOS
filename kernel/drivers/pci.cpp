@@ -4,6 +4,7 @@
 #include "net.h"
 #include "../core/sys.h"
 #include "../debug/verbose.h"
+#include "acpi/aml/aml.h"
 
 using namespace std;
 
@@ -953,5 +954,101 @@ namespace PCI
 							;*/
 					}
 			}
+	}
+
+	void TestInterruptRoutingTable()
+	{
+		AML::AMLDataObjectRework prt;
+		if (AML::ExecuteMethod("_SB_PCI0_PRT", prt) == false)
+		{
+			cout << "Could not obtain PCI routing table.\n";
+			return;
+		}
+
+		bool valid = true;
+		vector<string*> irq_allocators;
+
+		if (prt.getType() == AML::packageType)
+		{
+			auto& pkg = *prt.readObject<AML::PackageObjectRework>();
+
+			for (auto& prtEntry : pkg)
+			{
+				if (prtEntry.getType() == AML::packageType)
+				{
+					auto& entry = *prtEntry.readObject<AML::PackageObjectRework>();
+
+					if (entry.getSize() == 4 &&
+						entry[0].getType() == AML::integerType &&
+						entry[1].getType() == AML::integerType &&
+						(entry[2].getType() == AML::stringType || entry[2].getType() == AML::integerType) &&
+						entry[3].getType() == AML::integerType)
+					{
+						// vaid entry
+
+						// collect strings if one is present
+						
+						if (entry[2].getType() == AML::stringType)
+						{
+							//irq_allocators.push_back((string*)entry[2].valuePtr);
+						}
+					}
+					else
+					{
+						cout << "Incorrect information in a PRT entry.\n";
+						valid = false;
+					}
+				}
+				else
+				{
+					cout << "Incorrect type of PRT entry.\n";
+					valid = false;
+				}
+			}
+		}
+		else
+		{
+			cout << "Incorrect type of PCI routing table.\n";
+			valid = false;
+		}
+
+		if (valid)
+		{
+			// LNKA
+			// LNKB
+			// LNKC
+			// LNKD
+			// LNKS
+
+			AML::AMLDataObjectRework retVal;
+			if (AML::ExecuteMethod("_SB_LNKA_CRS", retVal) == false)
+			{
+				cout << "Could not execute LNKA._CRS\n";
+			}
+
+			// if (AML::ExecuteMethod("_SB_LNKB_CRS", retVal) == false)
+			// {
+			// 	cout << "Could not execute LNKB._CRS\n";
+			// }
+			// retVal.deallocate();
+
+			// if (AML::ExecuteMethod("_SB_LNKC_CRS", retVal) == false)
+			// {
+			// 	cout << "Could not execute LNKC._CRS\n";
+			// }
+			// retVal.deallocate();
+
+			// if (AML::ExecuteMethod("_SB_LNKD_CRS", retVal) == false)
+			// {
+			// 	cout << "Could not execute LNKD._CRS\n";
+			// }
+			// retVal.deallocate();
+
+			// if (AML::ExecuteMethod("_SB_LNKS_CRS", retVal) == false)
+			// {
+			// 	cout << "Could not execute LNKS._CRS\n";
+			// }
+			// retVal.deallocate();
+		}
 	}
 }

@@ -34,21 +34,32 @@ namespace ACPI
 		dword creatorId;
 		dword creatorRevision;
 
-		inline uint signatureAsUInt() { return *(uint*)signature; }
+		inline uint signatureAsUInt() const { return *(uint*)signature; }
 	};
 	class GenericSDT
 	{
 	public:
 		SDTHeader header;
 
-		inline byte doChecksum() { return ACPI::doChecksum((byte*)this, header.length); }
-		inline bool checkSignature(const char expectedSignature[4]) { return *(uint*)expectedSignature == header.signatureAsUInt(); }
+		inline byte doChecksum() const { return ACPI::doChecksum((byte*)this, header.length); }
+		inline bool checkSignature(const char expectedSignature[4]) const { return *(uint*)expectedSignature == header.signatureAsUInt(); }
 		template <class FieldType> inline bool ContainsField(const FieldType& fieldPtr) const volatile
 		{
 			ull fieldAddr = (ull)&fieldPtr;
 			ull tableAddr = (ull)this;
 
 			return (fieldAddr >= tableAddr) && (fieldAddr < tableAddr + header.length) && (fieldAddr + sizeof(fieldPtr) <= tableAddr + header.length);
+		}
+	};
+
+	class DefinitionBlockSDT : public GenericSDT
+	{
+	public:
+		byte definitionBlock[0];
+
+		inline ull GetDefinitionBlockLen() const
+		{
+			return header.length - ((ull)&definitionBlock - (ull)this);
 		}
 	};
 }

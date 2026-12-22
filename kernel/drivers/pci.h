@@ -171,4 +171,6 @@ namespace PCI
 
 	void InitializeDevices();
 	void EnumerateDevices();
+
+	void TestInterruptRoutingTable();
 };

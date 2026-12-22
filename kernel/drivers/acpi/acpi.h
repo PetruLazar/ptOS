@@ -77,32 +77,54 @@ namespace ACPI
 			ACPINamedObject* current = this;
 			const char* cstr = name.data();
 			ull len = name.length();
+			bool applySearchRules = true;
 
 			if (len != 0 && cstr[0] == '\\')
 			{
 				current = GetRootNamespace();
 				cstr++;
 				len--;
+				applySearchRules = false;
 			}
 
 			while (len != 0 && cstr[0] == '^')
 			{
 				current = current->parent;
-
+				
 				if (current == nullptr) return nullptr;
-
+				
+				applySearchRules = false;
 				cstr++;
 				len--;
 			}
 
-			while (len != 0)
+			if (applySearchRules && len == 4)
 			{
-				current = current->getChild(std::string(cstr, 4));
+				while (true)
+				{
+					ACPINamedObject* child = current->getChild(std::string(cstr, 4));
 
-				if (current == nullptr) return nullptr;
+					if (child != nullptr)
+					{
+						current = child;
+						break;
+					}
 
-				cstr += 4;
-				len -= 4;
+					current = current->parent;
+					if (current == nullptr) return nullptr;
+				}
+			}
+			else
+			{
+				while (len != 0)
+				{
+					current = current->getChild(std::string(cstr, 4));
+
+					if (current == nullptr) return nullptr;
+
+					cstr += 4;
+					len -= 4;
+				}
 			}
 
 			if (desiredType == anyType || desiredType == current->GetScopeType())

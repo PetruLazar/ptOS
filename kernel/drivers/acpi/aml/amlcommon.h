@@ -75,6 +75,18 @@
 	return false;		\
 }
 
+#define AMLAssertPassthroughWithReturnValue(func_call, retVar, retType, errType, location) {	\
+	AMLAssertPassthrough(func_call, location);		\
+	AMLAssert(ctx.returnValue.getType() == retType, errType, location);		\
+	retVar = ctx.returnValue.readInt64();		\
+}
+
+#define AMLAssertPassthroughWithReturnObject(func_call, retVar, retType, errType, location) {	\
+	AMLAssertPassthrough(func_call, location);		\
+	AMLAssert(ctx.returnValue.getType() == retType, errType, location);		\
+	retVal = ctx.returnValue;		\
+}
+
 #define AMLLoopAssertPassthrough(func_call, location) {		\
 	if(!(func_call))		\
 	{		\
@@ -115,6 +127,7 @@ namespace AML
 		virtual bool addChild(const std::string& simpleName, ACPINamedObject* obj)  override { return false; }
 
 	public:
+		const ACPI::DefinitionBlockSDT* currentDefinitionBlockTable;
 		union Flags
 		{
 			byte raw;
@@ -128,25 +141,27 @@ namespace AML
 		const byte* methodStart;
 		ull methodLen;
 
-		ACPIMethod() : ACPINamedObject(methodType) { }
+		ACPIMethod(const ACPI::DefinitionBlockSDT* definitionBlockTable, const byte* methodStart, ull methodLen) : currentDefinitionBlockTable(definitionBlockTable), methodStart(methodStart), methodLen(methodLen), ACPINamedObject(methodType) { }
 
 		virtual void DisplayContents(std::string &indentation) override
 		{
-			std::cout << indentation << "Method (" << GetSimpleName() << ", " << flags.fields.argCount << " args, " << (flags.fields.serialized ? "S" : "nS") << ", Sync " << flags.fields.syncLevel << ")\n";
+			std::cout << indentation << "Method (" << GetSimpleName() << ", " << flags.fields.argCount << " args, " << (flags.fields.serialized ? "S" : "nS") << ", Sync " << flags.fields.syncLevel << "), { " << methodLen << " bytes... } at " << (void*)methodStart << "\n";
 		}
 	};
 
 	class AMLContext
 	{
 	public:
+		const ACPI::DefinitionBlockSDT* currentDefinitionBlockTable;
 		const byte *byteStream;
 		ull length;
 
-		AMLContext(const byte* byteStream, ull length, bool display = false)
+		AMLContext(const ACPI::DefinitionBlockSDT* definitionBlockTable, bool display = false)
 		{
 			// derive data from the input data
-			this->byteStream = byteStream;
-			this->length = length;
+			this->currentDefinitionBlockTable = definitionBlockTable;
+			this->byteStream = definitionBlockTable->definitionBlock;
+			this->length = definitionBlockTable->GetDefinitionBlockLen();
 			this->runtime = false;
 
 			if (display) output_stream = &std::cout;
@@ -154,8 +169,9 @@ namespace AML
 
 			this->currentScope = ACPI::GetRootNamespace();
 		}
-		AMLContext(ACPIMethod* method, const std::vector<AMLDataObject> &args)
+		AMLContext(ACPIMethod* method, const std::vector<AMLDataObjectRework> &args)
 		{
+			currentDefinitionBlockTable = method->currentDefinitionBlockTable;
 			byteStream = method->methodStart;
 			length = method->methodLen;
 			runtime = true;
@@ -169,25 +185,23 @@ namespace AML
 				return;
 			}
 
+			this->args.reserve(7);
 			this->args.assign(args);
+			locals.reserve(8);
 			locals.resize(8);
-		}
-
-		~AMLContext()
-		{
-			returnValueObj.assignAndDeallocate(voidType, nullptr);
-			for (auto& elem : args)
-				elem.deallocate();
-			for (auto& elem : locals)
-				elem.deallocate();
 		}
 
 		// context data
 		bool runtime;
-		std::vector<AMLDataObject> args;
-		std::vector<AMLDataObject> locals;
-
+		std::vector<AMLDataObjectRework> args;
+		std::vector<AMLDataObjectRework> locals;
 		ACPI::ACPINamedObject* currentScope;
+
+		// context helpers
+		inline byte GetIntegerSize()
+		{
+			return currentDefinitionBlockTable->header.revision < 2 ? 4 : 8;
+		}
 
 		// sub-context handling
 		std::vector<const byte*> subContextStream;
@@ -228,6 +242,7 @@ namespace AML
 			return true;
 		}
 
+		// stream helpers
 		inline bool check(ull len)
 		{
 			return length >= len;
@@ -297,34 +312,11 @@ namespace AML
 		}
 
 		// expression result
-		AMLDataObject returnValueObj;
-		template <typename tn> bool returnValue(ExpressionType type, tn* val)
+		AMLDataObjectRework returnValue;
+		bool returnFromFunction(const AMLDataObjectRework& retVal)
 		{
-			returnValueObj.assignAndDeallocate(type, val);
+			returnValue = retVal;
 			return true;
-		}
-		template <typename tn> bool getReturnByValue(ExpressionType type, tn* ptr)
-		{
-			// no point in checking for nullptr;
-			// if return value is consumed, return type becomes voidType, which should never be requested
-			if (returnValueObj.type != type)
-				return false;
-
-			*ptr = *(tn*)returnValueObj.valuePtr;
-			return true;
-		}
-		template <typename tn> bool getReturnByReference(ExpressionType type, tn* &ptr)
-		{
-			if (returnValueObj.type != type)
-				return false;
-
-			ptr = (tn*)returnValueObj.valuePtr;
-			return true;
-		}
-		void takeReturnValueOwnership()
-		{
-			// skip deletion
-			returnValueObj.assign(voidType, nullptr);
 		}
 
 		// debug ctx info

@@ -9,7 +9,7 @@ using namespace std;
 
 namespace AML
 {
-	AMLDataObject AMLDataObject::clone()
+	/*AMLDataObject AMLDataObject::clone()
 	{
 		AMLDataObject retVal;
 		retVal.type = type;
@@ -43,8 +43,8 @@ namespace AML
 		}
 
 		return retVal;
-	}
-	string AMLDataObject::to_string(const string& indentation)
+	}*/
+	/*string AMLDataObject::to_string(const string& indentation)
 	{
 		stringstream stream;
 		stream << ostream::base::hex;
@@ -91,9 +91,9 @@ namespace AML
 		}
 
 		return stream.getBuffer();
-	}
+	}*/
 
-	bool AssignValToVarUtil(AMLContext &ctx, Operation handler, ull val)
+	/*bool AssignValToVarUtil(AMLContext &ctx, Operation handler, ull val)
 	{
 		AMLDataObject* varptr;
 		AMLAssertPassthrough(handler(ctx), AssignValToVarUtil);
@@ -119,22 +119,22 @@ namespace AML
 		varptr->assignAndDeallocate(obj.type, obj.valuePtr);
 
 		return true;
-	}
+	}*/
 
-	bool LoadDefinitionBlock(const byte *definitionBlock, ull definitionBlockLen)
+	bool LoadDefinitionBlock(ACPI::DefinitionBlockSDT* definitionBlockTable)
 	{
-		AMLContext ctx(definitionBlock, definitionBlockLen, false);
+		AMLContext ctx(definitionBlockTable);
 
 		bool result = Grammar::TermList::Parse(ctx);
 		if (result == false)
 		{
-			cout << ctx.lastErrorAsString() << " in table " << (void*)definitionBlock << ctx.stackTrace << "executing:\n";
+			cout << ctx.lastErrorAsString() << " in table " << (void*)definitionBlockTable->definitionBlock << ctx.stackTrace << "executing:\n";
 			DisplayMemoryBlock(ctx.byteStream, 32);
 		}
 
 		return result;
 	}
-	bool ExecuteMethod(const string& name)
+	bool ExecuteMethod(const string& name, AMLDataObjectRework& retVal, const vector<AMLDataObjectRework>& args)
 	{
 		ACPIMethod *method = (ACPIMethod*)ACPI::GetRootNamespace()->get(name, ACPI::ACPINamedObject::methodType);
 
@@ -144,7 +144,7 @@ namespace AML
 			return false;
 		}
 
-		AMLContext ctx(method, vector<AMLDataObject>());
+		AMLContext ctx(method, args);
 
 		if (ctx.lastError == incorrectArgCountError)
 		{
@@ -152,6 +152,7 @@ namespace AML
 			return false;
 		}
 
+		cout << "Starting method execution at " << (void*)method->methodStart << '\n';
 		qword start = Time::time();
 		bool result = Grammar::TermList::Parse(ctx);
 		qword end = Time::time();
@@ -176,12 +177,6 @@ namespace AML
 			ctx.lastError = noError;
 			ctx.stackTrace = "\n";
 		}
-		else
-		{
-			result = false;
-			if (ctx.lastError == noError)
-				ctx.lastError = noReturnStatementError;
-		}
 
 		if (result == false)
 		{
@@ -192,26 +187,16 @@ namespace AML
 		else
 		{
 			// no error
-			string retVal = ctx.returnValueObj.to_string();
-			Filesystem::result res = Filesystem::WriteFile(u"e:/ptos/info/tmp.txt", (byte*)retVal.data(), retVal.length());
-			cout << retVal << '\n';
-			if (res != Filesystem::result::success)
-			{
-				cout << "File write failed: " << Filesystem::resultAsString(res) << '\n';
-			}
-			else
-			{
-				cout << "File write finished.\n";
-			}
+			retVal.assign(ctx.returnValue);
 		}
 
-		cout << "Method execution laster " << end - start << "ms.\n";
+		cout << "Method execution lasted " << end - start << "ms.\n";
 
 		return result;
 	}
-	bool DisplayDefinitionBlock(const byte *definitionBlock, ull definitionBlockLen)
+	bool DisplayDefinitionBlock(ACPI::DefinitionBlockSDT* definitionBlockTable)
 	{
-		AMLContext ctx(definitionBlock, definitionBlockLen, true);
+		AMLContext ctx(definitionBlockTable, true);
 
 		// cout << (void*)ctx.byteStreamPos << '\n';
 		// DisplayMemoryBlock(ctx.byteStreamPos, 0x100);
@@ -222,7 +207,7 @@ namespace AML
 
 		if (result == false)
 		{
-			cout << ctx.lastErrorAsString() << " in table " << (void*)definitionBlock << ctx.stackTrace << "executing:\n";
+			cout << ctx.lastErrorAsString() << " in table " << (void*)definitionBlockTable->definitionBlock << ctx.stackTrace << "executing:\n";
 			DisplayMemoryBlock(ctx.byteStream, 32);
 			return false;
 		}

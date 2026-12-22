@@ -1,18 +1,24 @@
 #pragma once
 #include <types.h>
 #include <string.h>
+#include "../acpibase.h"
 
 namespace AML
 {
 	enum ExpressionType
 	{
+		// no storage
 		voidType,
 		integerType,
+
+		// storage
 		stringType,
 		bufferType,
 		packageType,
 
+		// special
 		variableType,
+		fieldType
 	};
 	enum ErrorType
 	{
@@ -43,72 +49,187 @@ namespace AML
 		unknownError
 	};
 
-	class AMLDataObject
+	class PackageObjectRework;
+
+	class AMLDataObjectRework
+	{
+		class VariableStorage
+		{
+			void* ptr;
+			int refCount;
+
+			inline void deallocate(ExpressionType type);
+
+		public:
+			VariableStorage(void* ptr) : ptr(ptr), refCount(1) {}
+			VariableStorage(const VariableStorage& other) = delete;
+
+			template <class T>
+			inline T* deref() { return (T*)ptr; }
+
+			inline void dec_refCount(ExpressionType type)
+			{
+				if (--refCount == 0)
+				{
+					deallocate(type);
+					delete this;
+				}
+			}
+			inline void inc_refCount() { refCount++; }
+		};
+
+		VariableStorage* storage;
+		ExpressionType type;
+
+		inline bool needsStorage() const
+		{
+			switch (type)
+			{
+			case voidType:
+			case integerType:
+			case variableType:
+				return false;
+			default:
+				return true;
+			}
+		}
+
+	public:
+		inline AMLDataObjectRework() : type(voidType), storage(nullptr) {}
+		inline AMLDataObjectRework(int64_t val) : type(integerType), storage((VariableStorage*)(ull)val) {}
+		inline AMLDataObjectRework(std::string* str) : type(stringType), storage(new VariableStorage(str)) {}
+		inline AMLDataObjectRework(std::vector<byte>* buffer) : type(bufferType), storage(new VariableStorage(buffer)) {}
+		inline AMLDataObjectRework(PackageObjectRework* package) : type(packageType), storage(new VariableStorage(package)) {}
+		inline AMLDataObjectRework(const AMLDataObjectRework& other)
+		{
+			storage = other.storage;
+			type = other.type;
+
+			if (needsStorage())
+				storage->inc_refCount();
+		}
+		inline ~AMLDataObjectRework()
+		{
+			if (needsStorage())
+				storage->dec_refCount(type);
+		}
+
+		inline void assign(const AMLDataObjectRework& other)
+		{
+			if (type == variableType)
+				return ((AMLDataObjectRework*)storage)->assign(other);
+
+			if (type == fieldType)
+			{
+				if (other.getType() == integerType)
+				{
+					// field type can only get ints assigned
+				}
+				return;
+			}
+
+
+			if (needsStorage())
+				storage->dec_refCount(type);
+
+			if (other.needsStorage())
+			{
+				type = other.type;
+				storage = other.storage;
+				storage->inc_refCount();
+			}
+			else
+			{
+				type = integerType;
+				storage = (VariableStorage*)(ull)other.readInt64();
+			}
+		}
+		inline void operator=(const AMLDataObjectRework& other)
+		{
+			if (needsStorage())
+				storage->dec_refCount(type);
+
+			type = other.type;
+			storage = other.storage;
+
+			if (needsStorage())
+				storage->inc_refCount();
+		}
+		ExpressionType getTrueType() const
+		{
+			return type;
+		}
+		ExpressionType getType() const 
+		{
+			switch (type)
+			{
+			case fieldType:
+				return integerType;
+			case variableType:
+				return ((AMLDataObjectRework*)storage)->getType();
+			}
+			return type;
+		}
+		inline AMLDataObjectRework getRef()
+		{
+			AMLDataObjectRework retVal;
+			retVal.type = variableType;
+			retVal.storage = (VariableStorage*)this;
+			return retVal;
+		}
+
+		inline int64_t readInt64() const
+		{
+			if (type == variableType)
+				return ((AMLDataObjectRework*)storage)->readInt64();
+			if (type == fieldType)
+				return 0; // to-do: read actual field
+			return (int64_t)(ull)storage;
+		}
+		template <class T>
+		inline T* readObject() const
+		{
+			if (type == variableType)
+				return ((AMLDataObjectRework*)storage)->readObject<T>();
+			return storage->deref<T>();
+		}
+	};
+
+	class PackageObjectRework : public std::vector<AMLDataObjectRework>
 	{
 	public:
-		ExpressionType type = voidType;
-		void* valuePtr = nullptr;
-
-		inline AMLDataObject() { assign(voidType, nullptr); }
-		inline AMLDataObject(ExpressionType type, void* valuePtr) { assign(type, valuePtr); }
-
-		inline void assign(ExpressionType type, void* valuePtr)
+		inline PackageObjectRework(int numElements)
 		{
-			this->type = type;
-			this->valuePtr = valuePtr;
-		}
-		inline void assignAndDeallocate(ExpressionType type, void* valuePtr)
-		{
-			if (this->valuePtr != nullptr)
-				deallocate();
-
-			assign(type, valuePtr);
-		}
-		inline void deallocate();
-		AMLDataObject clone();
-		std::string to_string(const std::string& indentation = "");
-
-		template <typename T> T val() { return *(T*)valuePtr; }
-		template <typename T> T& deref() { return *(T*)valuePtr; }
-	};
-	class PackageObject : public std::vector<AMLDataObject>
-	{
-	public:
-		inline ~PackageObject()
-		{
-			for (auto& elem : *this)
-				elem.deallocate();
+			reserve(numElements);
+			resize(numElements);
 		}
 	};
 
-	inline void AMLDataObject::deallocate()
+	inline void AMLDataObjectRework::VariableStorage::deallocate(ExpressionType type)
 	{
 		switch (type)
 		{
 		case integerType:
-			delete (ull*)valuePtr;
+			delete (int*)ptr;
 			break;
 		case stringType:
-			delete (std::string*)valuePtr;
+			delete (std::string*)ptr;
 			break;
 		case bufferType:
-			delete (std::vector<byte>*)valuePtr;
+			delete (std::vector<byte>*)ptr;
 			break;
 		case packageType:
-			delete (PackageObject*)valuePtr;
+			delete (PackageObjectRework*)ptr;
 			break;
-		case variableType: // fall through to not deleting
 		default:
-			// cannot delete untyped - leave the object to leak
+			// cannot delete unknown type - leave the object to leak
 			break;
 		}
-
-		assign(voidType, nullptr);
 	}
 
-	bool LoadDefinitionBlock(const byte* definitionBlock, ull definitionBlockLen);
-	bool ExecuteMethod(const std::string& name);
-	bool DisplayDefinitionBlock(const byte *definitionBlock, ull definitionBlockLen);
+	bool LoadDefinitionBlock(ACPI::DefinitionBlockSDT* definitionBlockTable);
+	bool ExecuteMethod(const std::string& name, AMLDataObjectRework& retVal, const std::vector<AMLDataObjectRework>& args = std::vector<AMLDataObjectRework>());
+	bool DisplayDefinitionBlock(ACPI::DefinitionBlockSDT* definitionBlockTable);
 
 	bool DevTmp();
 }

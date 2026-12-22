@@ -449,6 +449,15 @@ void terminal()
 				{
 					ACPI::listRootEntries();
 				}
+				else if (subCmd == "dump")
+				{
+					string16 destPath;
+					for (char c : cmd)
+						destPath += c;
+					cout << "Dumping to " << destPath << '\n';
+					ACPI::DumpDSDT(destPath);
+					ACPI::DumpSSDT(destPath);
+				}
 				else if (subCmd == "dsdt")
 				{
 					ACPI::DisplayDSDT();
@@ -464,7 +473,7 @@ void terminal()
 				}
 				else if (subCmd == "call")
 				{
-					ACPI::testPRT();
+					PCI::TestInterruptRoutingTable();
 				}
 				else
 				{
@@ -480,8 +489,8 @@ void terminal()
 		else if (subCmd == "dev")
 		{
 			// currently working on: ACPI
-			// asm volatile("int3");
-			std::cout << 0x28 << '\n';
+
+			AML::DevTmp();
 		}
 		else if (subCmd == "test")
 		{
