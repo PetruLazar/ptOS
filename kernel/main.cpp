@@ -490,7 +490,7 @@ void terminal()
 		{
 			// currently working on: ACPI
 
-			AML::DevTmp();
+			// ...
 		}
 		else if (subCmd == "test")
 		{

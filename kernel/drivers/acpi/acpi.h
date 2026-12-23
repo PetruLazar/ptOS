@@ -28,6 +28,8 @@ namespace ACPI
 			deviceType,
 			methodType,
 			nameType,
+			opRegionType,
+			fieldType,
 
 			anyType
 		};
@@ -148,6 +150,17 @@ namespace ACPI
 			if (scope == nullptr) return false;
 
 			return scope->addChild(simpleName, obj);
+		}
+		virtual void getFullPath(std::string& output)
+		{
+			if (parent == nullptr)
+			{
+				output = "\\";
+				return;
+			}
+
+			parent->getFullPath(output);
+			output += simpleName;
 		}
 
 		virtual void DisplayContents(std::string& indentation) = 0;

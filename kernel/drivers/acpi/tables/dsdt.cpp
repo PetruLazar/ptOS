@@ -16,9 +16,9 @@ namespace ACPI
 		volatile FADT* fadt = GetFADT();
 		if (fadt != nullptr)
 		{
-			if (fadt->ContainsField(fadt->x_dsdt) && (void*&)fadt->x_dsdt != nullptr)
+			if (fadt->ContainsField(fadt->x_dsdt) && (void* volatile&)fadt->x_dsdt != nullptr)
 			{
-				dsdt = (DSDT*)(void*&)fadt->x_dsdt;
+				dsdt = (DSDT*)(void* volatile&)fadt->x_dsdt;
 			}
 			else 
 			{

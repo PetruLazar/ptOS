@@ -131,7 +131,7 @@ namespace AML
 		union Flags
 		{
 			byte raw;
-			struct Fields
+			struct
 			{
 				byte argCount : 3;
 				byte serialized : 1;
@@ -141,11 +141,93 @@ namespace AML
 		const byte* methodStart;
 		ull methodLen;
 
-		ACPIMethod(const ACPI::DefinitionBlockSDT* definitionBlockTable, const byte* methodStart, ull methodLen) : currentDefinitionBlockTable(definitionBlockTable), methodStart(methodStart), methodLen(methodLen), ACPINamedObject(methodType) { }
+		ACPIMethod(const ACPI::DefinitionBlockSDT* definitionBlockTable, const byte* methodStart, ull methodLen, byte flags) : currentDefinitionBlockTable(definitionBlockTable), methodStart(methodStart), methodLen(methodLen), ACPINamedObject(methodType)
+		{
+			this->flags.raw = flags;
+		}
 
 		virtual void DisplayContents(std::string &indentation) override
 		{
 			std::cout << indentation << "Method (" << GetSimpleName() << ", " << flags.fields.argCount << " args, " << (flags.fields.serialized ? "S" : "nS") << ", Sync " << flags.fields.syncLevel << "), { " << methodLen << " bytes... } at " << (void*)methodStart << "\n";
+		}
+	};
+	class ACPIOpRegion : public ACPI::ACPINamedObject
+	{
+	private:
+		virtual ACPINamedObject* getChild(const std::string& simpleName, ScopeType desiredType = anyType) override { return nullptr; }
+		virtual bool addChild(const std::string& simpleName, ACPINamedObject* obj)  override { return false; }
+
+	public:
+		enum RegionSpace : byte
+		{
+			SystemMemory,
+			SystemIO,
+			PCI_Config,
+			EmbeddedControl,
+			SMBus,
+			SystemCMOS,
+			PciBarTarget,
+			IPMI,
+			GeneralPurposeIO,
+			GenericSerialBus,
+			PCC
+		} regionSpace;
+		ull regionOffset;
+		ull regionLen;
+
+		ACPIOpRegion(RegionSpace regionSpace, ull regionOffset, ull regionLen) : regionSpace(regionSpace), regionOffset(regionOffset), regionLen(regionLen), ACPINamedObject(opRegionType) { }
+
+		virtual void DisplayContents(std::string &indentation) override
+		{
+			std::cout << indentation << "OpRegion (" << GetSimpleName() << ", space " << regionSpace << ", at 0x" << std::ostream::base::hex << regionOffset << std::ostream::base::dec << ", " << regionLen << " bytes)\n";
+		}
+	};
+	class ACPIField : public ACPI::ACPINamedObject
+	{
+	private:
+		virtual ACPINamedObject* getChild(const std::string& simpleName, ScopeType desiredType = anyType) override { return nullptr; }
+		virtual bool addChild(const std::string& simpleName, ACPINamedObject* obj)  override { return false; }
+
+	public:
+		enum AccessType : byte
+		{
+			anyAcc,
+			byteAcc,
+			wordAcc,
+			dwordAcc,
+			qwordAcc,
+			bufferAcc
+		};
+		enum UpdateRule : byte
+		{
+			preserve,
+			writeAsOnes,
+			writeAsZeroes
+		};
+
+		ACPIOpRegion* opRegion;
+		uint bitOffset;
+		byte bitLen;
+		union Flags {
+			byte raw;
+			struct
+			{
+				AccessType accessType : 4;
+				byte lockRule : 1; // 1 = lock
+				UpdateRule updateRule : 2;
+			} fields;
+		} flags;
+
+		ACPIField(ACPIOpRegion* opRegion, uint bitOffset, byte bitLen, byte flags) : opRegion(opRegion), bitOffset(bitOffset), bitLen(bitLen), ACPINamedObject(fieldType)
+		{
+			this->flags.raw = flags;
+		}
+
+		virtual void DisplayContents(std::string &indentation) override
+		{
+			std::string opRegionPath;
+			opRegion->getFullPath(opRegionPath);
+			std::cout << indentation << "Field (" << GetSimpleName() << ", OpRegion \"" << opRegionPath << "\", bits " << bitOffset << '-' << (bitOffset + bitLen - 1) << ")\n";
 		}
 	};
 
@@ -169,7 +251,7 @@ namespace AML
 
 			this->currentScope = ACPI::GetRootNamespace();
 		}
-		AMLContext(ACPIMethod* method, const std::vector<AMLDataObjectRework> &args)
+		AMLContext(ACPIMethod* method, const std::vector<AMLDataObject> &args)
 		{
 			currentDefinitionBlockTable = method->currentDefinitionBlockTable;
 			byteStream = method->methodStart;
@@ -193,8 +275,8 @@ namespace AML
 
 		// context data
 		bool runtime;
-		std::vector<AMLDataObjectRework> args;
-		std::vector<AMLDataObjectRework> locals;
+		std::vector<AMLDataObject> args;
+		std::vector<AMLDataObject> locals;
 		ACPI::ACPINamedObject* currentScope;
 
 		// context helpers
@@ -202,6 +284,17 @@ namespace AML
 		{
 			return currentDefinitionBlockTable->header.revision < 2 ? 4 : 8;
 		}
+
+		// context metadata
+		union MetadataType
+		{
+			struct
+			{
+				ACPIOpRegion* operationRegion;
+				uint bitOffset;
+				ACPIField::Flags flags;
+			} fieldListMetadata;
+		} metadata;
 
 		// sub-context handling
 		std::vector<const byte*> subContextStream;
@@ -312,8 +405,8 @@ namespace AML
 		}
 
 		// expression result
-		AMLDataObjectRework returnValue;
-		bool returnFromFunction(const AMLDataObjectRework& retVal)
+		AMLDataObject returnValue;
+		bool returnFromFunction(const AMLDataObject& retVal)
 		{
 			returnValue = retVal;
 			return true;

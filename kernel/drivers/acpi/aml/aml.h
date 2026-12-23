@@ -49,9 +49,9 @@ namespace AML
 		unknownError
 	};
 
-	class PackageObjectRework;
+	class PackageObject;
 
-	class AMLDataObjectRework
+	class AMLDataObject
 	{
 		class VariableStorage
 		{
@@ -95,12 +95,12 @@ namespace AML
 		}
 
 	public:
-		inline AMLDataObjectRework() : type(voidType), storage(nullptr) {}
-		inline AMLDataObjectRework(int64_t val) : type(integerType), storage((VariableStorage*)(ull)val) {}
-		inline AMLDataObjectRework(std::string* str) : type(stringType), storage(new VariableStorage(str)) {}
-		inline AMLDataObjectRework(std::vector<byte>* buffer) : type(bufferType), storage(new VariableStorage(buffer)) {}
-		inline AMLDataObjectRework(PackageObjectRework* package) : type(packageType), storage(new VariableStorage(package)) {}
-		inline AMLDataObjectRework(const AMLDataObjectRework& other)
+		inline AMLDataObject() : type(voidType), storage(nullptr) {}
+		inline AMLDataObject(int64_t val) : type(integerType), storage((VariableStorage*)(ull)val) {}
+		inline AMLDataObject(std::string* str) : type(stringType), storage(new VariableStorage(str)) {}
+		inline AMLDataObject(std::vector<byte>* buffer) : type(bufferType), storage(new VariableStorage(buffer)) {}
+		inline AMLDataObject(PackageObject* package) : type(packageType), storage(new VariableStorage(package)) {}
+		inline AMLDataObject(const AMLDataObject& other)
 		{
 			storage = other.storage;
 			type = other.type;
@@ -108,16 +108,16 @@ namespace AML
 			if (needsStorage())
 				storage->inc_refCount();
 		}
-		inline ~AMLDataObjectRework()
+		inline ~AMLDataObject()
 		{
 			if (needsStorage())
 				storage->dec_refCount(type);
 		}
 
-		inline void assign(const AMLDataObjectRework& other)
+		inline void assign(const AMLDataObject& other)
 		{
 			if (type == variableType)
-				return ((AMLDataObjectRework*)storage)->assign(other);
+				return ((AMLDataObject*)storage)->assign(other);
 
 			if (type == fieldType)
 			{
@@ -144,7 +144,7 @@ namespace AML
 				storage = (VariableStorage*)(ull)other.readInt64();
 			}
 		}
-		inline void operator=(const AMLDataObjectRework& other)
+		inline void operator=(const AMLDataObject& other)
 		{
 			if (needsStorage())
 				storage->dec_refCount(type);
@@ -166,13 +166,13 @@ namespace AML
 			case fieldType:
 				return integerType;
 			case variableType:
-				return ((AMLDataObjectRework*)storage)->getType();
+				return ((AMLDataObject*)storage)->getType();
 			}
 			return type;
 		}
-		inline AMLDataObjectRework getRef()
+		inline AMLDataObject getRef()
 		{
-			AMLDataObjectRework retVal;
+			AMLDataObject retVal;
 			retVal.type = variableType;
 			retVal.storage = (VariableStorage*)this;
 			return retVal;
@@ -181,7 +181,7 @@ namespace AML
 		inline int64_t readInt64() const
 		{
 			if (type == variableType)
-				return ((AMLDataObjectRework*)storage)->readInt64();
+				return ((AMLDataObject*)storage)->readInt64();
 			if (type == fieldType)
 				return 0; // to-do: read actual field
 			return (int64_t)(ull)storage;
@@ -190,22 +190,22 @@ namespace AML
 		inline T* readObject() const
 		{
 			if (type == variableType)
-				return ((AMLDataObjectRework*)storage)->readObject<T>();
+				return ((AMLDataObject*)storage)->readObject<T>();
 			return storage->deref<T>();
 		}
 	};
 
-	class PackageObjectRework : public std::vector<AMLDataObjectRework>
+	class PackageObject : public std::vector<AMLDataObject>
 	{
 	public:
-		inline PackageObjectRework(int numElements)
+		inline PackageObject(int numElements)
 		{
 			reserve(numElements);
 			resize(numElements);
 		}
 	};
 
-	inline void AMLDataObjectRework::VariableStorage::deallocate(ExpressionType type)
+	inline void AMLDataObject::VariableStorage::deallocate(ExpressionType type)
 	{
 		switch (type)
 		{
@@ -219,7 +219,7 @@ namespace AML
 			delete (std::vector<byte>*)ptr;
 			break;
 		case packageType:
-			delete (PackageObjectRework*)ptr;
+			delete (PackageObject*)ptr;
 			break;
 		default:
 			// cannot delete unknown type - leave the object to leak
@@ -228,7 +228,7 @@ namespace AML
 	}
 
 	bool LoadDefinitionBlock(ACPI::DefinitionBlockSDT* definitionBlockTable);
-	bool ExecuteMethod(const std::string& name, AMLDataObjectRework& retVal, const std::vector<AMLDataObjectRework>& args = std::vector<AMLDataObjectRework>());
+	bool ExecuteMethod(const std::string& name, AMLDataObject& retVal, const std::vector<AMLDataObject>& args = std::vector<AMLDataObject>());
 	bool DisplayDefinitionBlock(ACPI::DefinitionBlockSDT* definitionBlockTable);
 
 	bool DevTmp();

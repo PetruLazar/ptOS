@@ -958,7 +958,7 @@ namespace PCI
 
 	void TestInterruptRoutingTable()
 	{
-		AML::AMLDataObjectRework prt;
+		AML::AMLDataObject prt;
 		if (AML::ExecuteMethod("_SB_PCI0_PRT", prt) == false)
 		{
 			cout << "Could not obtain PCI routing table.\n";
@@ -970,13 +970,13 @@ namespace PCI
 
 		if (prt.getType() == AML::packageType)
 		{
-			auto& pkg = *prt.readObject<AML::PackageObjectRework>();
+			auto& pkg = *prt.readObject<AML::PackageObject>();
 
 			for (auto& prtEntry : pkg)
 			{
 				if (prtEntry.getType() == AML::packageType)
 				{
-					auto& entry = *prtEntry.readObject<AML::PackageObjectRework>();
+					auto& entry = *prtEntry.readObject<AML::PackageObject>();
 
 					if (entry.getSize() == 4 &&
 						entry[0].getType() == AML::integerType &&
@@ -1020,7 +1020,7 @@ namespace PCI
 			// LNKD
 			// LNKS
 
-			AML::AMLDataObjectRework retVal;
+			AML::AMLDataObject retVal;
 			if (AML::ExecuteMethod("_SB_LNKA_CRS", retVal) == false)
 			{
 				cout << "Could not execute LNKA._CRS\n";

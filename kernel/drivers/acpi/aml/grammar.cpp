@@ -107,7 +107,7 @@ namespace AML
 			bool Parse(AMLContext &ctx)
 			{
 				// NameString
-				AMLDataObjectRework name;
+				AMLDataObject name;
 				AMLAssertPassthrough(NameString::Parse(ctx), DefName::Parse);
 				AMLAssert(ctx.returnValue.getType() == stringType, unknownError, DefName::Parse);
 				name = ctx.returnValue;
@@ -189,7 +189,7 @@ namespace AML
 				ctx.limitSubcontext(pkgLength);
 
 				// NameString
-				AMLDataObjectRework name;
+				AMLDataObject name;
 				AMLAssertPassthrough(NameString::Parse(ctx), DefScope::Parse);
 				AMLAssert(ctx.returnValue.getType() == stringType, unknownError, DefScope::Parse);
 				name = ctx.returnValue;
@@ -280,8 +280,8 @@ namespace AML
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				AMLDataObjectRework name;
-				byte regionSpace;
+				AMLDataObject name;
+				ACPIOpRegion::RegionSpace regionSpace;
 				ull regionOffset;
 				ull regionLen;
 
@@ -292,7 +292,7 @@ namespace AML
 
 				// RegionSpace
 				AMLAssert(ctx.check(1), endOfStreamError, DefOpRegion::Parse);
-				regionSpace = ctx.pop<byte>();
+				regionSpace = (ACPIOpRegion::RegionSpace)ctx.pop<byte>();
 
 				// RegionOffset => Integer
 				AMLAssertPassthrough(TermArg::Parse(ctx), DefOpRegion::Parse);
@@ -303,6 +303,33 @@ namespace AML
 				AMLAssertPassthrough(TermArg::Parse(ctx), DefOpRegion::Parse);
 				AMLAssert(ctx.returnValue.getType() == integerType, unexpectedExpressionTypeError, DefOpRegion::Parse);
 				regionLen = ctx.returnValue.readInt64();
+
+				switch (regionSpace)
+				{
+				case ACPIOpRegion::SystemMemory:
+				case ACPIOpRegion::SystemIO:
+				case ACPIOpRegion::PCI_Config:
+				{
+					ACPIOpRegion* opRegion = new ACPIOpRegion(regionSpace, regionOffset, regionLen);
+					if (!ctx.currentScope->add(*name.readObject<string>(), opRegion))
+					{
+						delete opRegion;
+						return ctx.logError(inexistentNamespaceError);
+					}
+					break;
+				}
+				// not yet supported
+				case ACPIOpRegion::EmbeddedControl:
+				case ACPIOpRegion::SMBus:
+				case ACPIOpRegion::SystemCMOS:
+				case ACPIOpRegion::PciBarTarget:
+				case ACPIOpRegion::IPMI:
+				case ACPIOpRegion::GeneralPurposeIO:
+				case ACPIOpRegion::GenericSerialBus:
+				case ACPIOpRegion::PCC:
+				default:
+					break;
+				}
 
 				ctx.debug_info() << "OpRegion (" << *name.readObject<string>() << ", " << (uint)regionSpace << ", " << regionOffset << ", " << regionLen << ")\n";
 
@@ -335,24 +362,24 @@ namespace AML
 				ctx.limitSubcontext(ctx.returnValue.readInt64());
 
 				// NameString
-				AMLDataObjectRework name;
+				AMLDataObject name;
 				AMLAssertPassthrough(NameString::Parse(ctx), DefMethod::Parse);
 				AMLAssert(ctx.returnValue.getType() == stringType, unknownError, DefMethod::Parse);
 				name = ctx.returnValue;
 
 				// MethodFlags
+				ACPIMethod::Flags flags;
 				AMLAssert(ctx.check(1), endOfStreamError, DefMethod::Parse);
-				byte methodFlags = ctx.pop<byte>();
+				flags.raw = ctx.pop<byte>();
 
-				ACPIMethod* method = new ACPIMethod(ctx.currentDefinitionBlockTable, ctx.byteStream, ctx.length);
-				method->flags.raw = methodFlags;
+				ACPIMethod* method = new ACPIMethod(ctx.currentDefinitionBlockTable, ctx.byteStream, ctx.length, flags.raw);
 				if (!ctx.currentScope->add(*name.readObject<string>(), method))
 				{
 					delete method;
 					return ctx.logError(inexistentNamespaceError);
 				}
 
-				ctx.debug_info() << "Method (" << *name.readObject<string>() << ", " << (uint)methodFlags << ") {\n";
+				ctx.debug_info() << "Method (" << *name.readObject<string>() << ", " << (uint)flags.raw << ") {\n";
 				ctx.indent();
 
 				// TermList
@@ -381,14 +408,29 @@ namespace AML
 				// NameString
 				AMLAssertPassthrough(NameString::Parse(ctx), DefField::Parse);
 				AMLAssert(ctx.returnValue.getType() == stringType, unknownError, DefField::Parse);
-				AMLDataObjectRework name = ctx.returnValue;
+				AMLDataObject name = ctx.returnValue;
+				ACPIOpRegion* opRegion = (ACPIOpRegion*)ctx.currentScope->get(*name.readObject<string>(), ACPIOpRegion::opRegionType);
+				AMLAssert(opRegion != nullptr, inexistentNamespaceError, DefField::Parse);
 
 				// FieldFlags
+				ACPIField::Flags flags;
 				AMLAssert(ctx.check(1), endOfStreamError, DefField::Parse);
-				byte fieldFlags = ctx.pop<byte>();
+				flags.raw = ctx.pop<byte>();
 
-				ctx.debug_info() << "Field (" << *name.readObject<string>() << ", " << (uint)fieldFlags << ") {\n";
+				ctx.debug_info() << "Field (" << *name.readObject<string>() << ", " << (uint)flags.raw << ") {\n";
 				ctx.indent();
+
+				// prepare metadata
+				if (flags.fields.lockRule == false)
+				{
+					ctx.metadata.fieldListMetadata.operationRegion = opRegion;
+					ctx.metadata.fieldListMetadata.flags.raw = flags.raw;
+					ctx.metadata.fieldListMetadata.bitOffset = 0;
+				}
+				else
+				{
+					// not supported yet...
+				}
 
 				// FieldList
 				AMLAssertPassthrough(FieldList::Parse(ctx), DefField::Parse);
@@ -396,6 +438,11 @@ namespace AML
 				ctx.outdent();
 				ctx.debug_info() << "}\n";
 				ctx.popSubContext();
+
+				// cleanup metadata
+				ctx.metadata.fieldListMetadata.operationRegion = nullptr;
+				ctx.metadata.fieldListMetadata.flags.raw = 0;
+				ctx.metadata.fieldListMetadata.bitOffset = 0;
 
 				return true;
 			}
@@ -414,7 +461,7 @@ namespace AML
 				// NameString
 				AMLAssertPassthrough(NameString::Parse(ctx), DefDevice::Parse);
 				AMLAssert(ctx.returnValue.getType() == stringType, unknownError, DefDevice::Parse);
-				AMLDataObjectRework name = ctx.returnValue;
+				AMLDataObject name = ctx.returnValue;
 
 				ACPIDevice* device = new ACPIDevice();
 				if (!ctx.currentScope->add(*name.readObject<string>(), device))
@@ -494,7 +541,7 @@ namespace AML
 					value = leadByte & 0x3f;
 				}
 
-				return ctx.returnFromFunction(AMLDataObjectRework(value));
+				return ctx.returnFromFunction(AMLDataObject(value));
 			}
 		}
 		namespace NameString
@@ -552,7 +599,7 @@ namespace AML
 					AMLAssertPassthrough(AppendNameSegs(ctx, retVal, 1), NameString::Parse);
 				}
 
-				return ctx.returnFromFunction(AMLDataObjectRework(new string(retVal)));
+				return ctx.returnFromFunction(AMLDataObject(new string(retVal)));
 			}
 		}
 		namespace NameSeg
@@ -572,7 +619,7 @@ namespace AML
 
 				string *retVal = new string((char*)ctx.byteStream, 4);
 				ctx.advanceStream(4);
-				return ctx.returnFromFunction(AMLDataObjectRework(retVal));
+				return ctx.returnFromFunction(AMLDataObject(retVal));
 			}
 		}
 		namespace LocalObj
@@ -687,7 +734,7 @@ namespace AML
 				// NameString
 				AMLAssertPassthrough(NameString::Parse(ctx), ExpressionOpcode::Parse);
 				AMLAssert(ctx.returnValue.getType() == stringType, unknownError, ExpressionOpcode::Parse);
-				AMLDataObjectRework name = ctx.returnValue;
+				AMLDataObject name = ctx.returnValue;
 
 				// get object details
 				ACPI::ACPINamedObject* object = ctx.currentScope->get(*name.readObject<string>());
@@ -707,7 +754,7 @@ namespace AML
 
 					// TermArgList
 					ull argCount = method->flags.fields.argCount;
-					vector<AMLDataObjectRework> args(argCount);
+					vector<AMLDataObject> args(argCount);
 					args.resize(argCount);
 					for (int i = 0; i < argCount; i++)
 					{
@@ -729,12 +776,12 @@ namespace AML
 					}
 					else
 					{
-						ctx.returnValue = AMLDataObjectRework();
+						ctx.returnValue = AMLDataObject();
 					}
 
 					AMLAssertPassthrough(result == true, ExpressionOpcode::Parse);
 
-					AMLDataObjectRework retVal;
+					AMLDataObject retVal;
 					retVal.assign(ctx.returnValue);
 
 					return ctx.returnFromFunction(retVal);
@@ -1008,7 +1055,7 @@ namespace AML
 				ctx.advanceStream(bufferSize);
 
 				ctx.popSubContext();
-				return ctx.returnFromFunction(AMLDataObjectRework(buffer));
+				return ctx.returnFromFunction(AMLDataObject(buffer));
 			}
 		}
 		namespace DefPackage
@@ -1026,7 +1073,7 @@ namespace AML
 				AMLAssert(ctx.check(1), endOfStreamError, DefPackage::Parse);
 				numElements = ctx.pop<byte>();
 
-				PackageObjectRework *package = new PackageObjectRework(numElements);
+				PackageObject *package = new PackageObject(numElements);
 
 				// PackageElementList
 				ull idx = 0;
@@ -1046,7 +1093,7 @@ namespace AML
 				}
 
 				ctx.popSubContext();
-				return ctx.returnFromFunction(AMLDataObjectRework(package));
+				return ctx.returnFromFunction(AMLDataObject(package));
 			}
 		}
 		namespace DefVarPackage
@@ -1062,7 +1109,7 @@ namespace AML
 			{
 				// TermArg
 				AMLAssertPassthrough(TermArg::Parse(ctx), DefStore::Parse);
-				AMLDataObjectRework obj = ctx.returnValue;
+				AMLDataObject obj = ctx.returnValue;
 
 				// SuperName
 				AMLAssertPassthrough(SuperName::Parse(ctx), DefStore::Parse);
@@ -1086,7 +1133,7 @@ namespace AML
 				AMLAssertPassthrough(Target::Parse(ctx), DefAdd::Parse);
 				AMLAssert(ctx.returnValue.getTrueType() == voidType, unknownError, DefAdd::Parse);
 
-				return ctx.returnFromFunction(AMLDataObjectRework(op1 + op2));
+				return ctx.returnFromFunction(AMLDataObject(op1 + op2));
 			}
 		}
 		namespace DefConcat
@@ -1112,7 +1159,7 @@ namespace AML
 				AMLAssertPassthrough(Target::Parse(ctx), DefSubtract::Parse);
 				AMLAssert(ctx.returnValue.getTrueType() == voidType, unknownError, DefSubtract::Parse);
 
-				return ctx.returnFromFunction(AMLDataObjectRework(op1 - op2));
+				return ctx.returnFromFunction(AMLDataObject(op1 - op2));
 			}
 		}
 		namespace DefIncrement
@@ -1122,7 +1169,7 @@ namespace AML
 				// SuperName
 				AMLAssertPassthrough(SuperName::Parse(ctx), DefIncrement::Parse);
 				AMLAssert(ctx.returnValue.getType() == integerType, unexpectedExpressionTypeError, DefIncrement::Parse);
-				ctx.returnValue.assign(AMLDataObjectRework(ctx.returnValue.readInt64() + 1));
+				ctx.returnValue.assign(AMLDataObject(ctx.returnValue.readInt64() + 1));
 				return true;
 			}
 		}
@@ -1133,7 +1180,7 @@ namespace AML
 				// SuperName
 				AMLAssertPassthrough(SuperName::Parse(ctx), DefDecrement::Parse);
 				AMLAssert(ctx.returnValue.getType() == integerType, unexpectedExpressionTypeError, DefDecrement::Parse);
-				ctx.returnValue.assign(AMLDataObjectRework(ctx.returnValue.readInt64() - 1));
+				ctx.returnValue.assign(AMLDataObject(ctx.returnValue.readInt64() - 1));
 				return true;
 			}
 		}
@@ -1153,7 +1200,7 @@ namespace AML
 				AMLAssertPassthrough(Target::Parse(ctx), DefMultiply::Parse);
 				AMLAssert(ctx.returnValue.getTrueType() == voidType, unknownError, DefMultiply::Parse);
 
-				return ctx.returnFromFunction(AMLDataObjectRework(op1 * op2));
+				return ctx.returnFromFunction(AMLDataObject(op1 * op2));
 			}
 		}
 		namespace DefDivide
@@ -1190,7 +1237,7 @@ namespace AML
 				AMLAssertPassthrough(Target::Parse(ctx), DefShiftLeft::Parse);
 				AMLAssert(ctx.returnValue.getTrueType() == voidType, unknownError, DefShiftLeft::Parse);
 
-				return ctx.returnFromFunction(AMLDataObjectRework(op << shiftCount));
+				return ctx.returnFromFunction(AMLDataObject(op << shiftCount));
 			}
 		}
 		namespace DefShiftRight
@@ -1209,7 +1256,7 @@ namespace AML
 				AMLAssertPassthrough(Target::Parse(ctx), DefShiftRight::Parse);
 				AMLAssert(ctx.returnValue.getTrueType() == voidType, unknownError, DefShiftRight::Parse);
 
-				return ctx.returnFromFunction(AMLDataObjectRework(op >> shiftCount));
+				return ctx.returnFromFunction(AMLDataObject(op >> shiftCount));
 			}
 		}
 		namespace DefAnd
@@ -1228,7 +1275,7 @@ namespace AML
 				AMLAssertPassthrough(Target::Parse(ctx), DefAnd::Parse);
 				AMLAssert(ctx.returnValue.getTrueType() == voidType, unknownError, DefAnd::Parse);
 
-				return ctx.returnFromFunction(AMLDataObjectRework(op1 & op2));
+				return ctx.returnFromFunction(AMLDataObject(op1 & op2));
 			}
 		}
 		namespace DefNand
@@ -1247,7 +1294,7 @@ namespace AML
 				AMLAssertPassthrough(Target::Parse(ctx), DefNand::Parse);
 				AMLAssert(ctx.returnValue.getTrueType() == voidType, unknownError, DefNand::Parse);
 
-				return ctx.returnFromFunction(AMLDataObjectRework(~(op1 & op2)));
+				return ctx.returnFromFunction(AMLDataObject(~(op1 & op2)));
 			}
 		}
 		namespace DefOr
@@ -1266,7 +1313,7 @@ namespace AML
 				AMLAssertPassthrough(Target::Parse(ctx), DefOr::Parse);
 				AMLAssert(ctx.returnValue.getTrueType() == voidType, unknownError, DefOr::Parse);
 
-				return ctx.returnFromFunction(AMLDataObjectRework(op1 | op2));
+				return ctx.returnFromFunction(AMLDataObject(op1 | op2));
 			}
 		}
 		namespace DefNor
@@ -1285,7 +1332,7 @@ namespace AML
 				AMLAssertPassthrough(Target::Parse(ctx), DefNor::Parse);
 				AMLAssert(ctx.returnValue.getTrueType() == voidType, unknownError, DefNor::Parse);
 
-				return ctx.returnFromFunction(AMLDataObjectRework(~(op1 | op2)));
+				return ctx.returnFromFunction(AMLDataObject(~(op1 | op2)));
 			}
 		}
 		namespace DefXor
@@ -1304,7 +1351,7 @@ namespace AML
 				AMLAssertPassthrough(Target::Parse(ctx), DefXor::Parse);
 				AMLAssert(ctx.returnValue.getTrueType() == voidType, unknownError, DefXor::Parse);
 
-				return ctx.returnFromFunction(AMLDataObjectRework(op1 ^ op2));
+				return ctx.returnFromFunction(AMLDataObject(op1 ^ op2));
 			}
 		}
 		namespace DefNot
@@ -1320,7 +1367,7 @@ namespace AML
 				AMLAssertPassthrough(Target::Parse(ctx), DefNot::Parse);
 				AMLAssert(ctx.returnValue.getTrueType() == voidType, unknownError, DefNot::Parse);
 
-				return ctx.returnFromFunction(AMLDataObjectRework(~op));
+				return ctx.returnFromFunction(AMLDataObject(~op));
 			}
 		}
 		namespace DefFindSetLeftBit
@@ -1384,7 +1431,7 @@ namespace AML
 				// Operand
 				AMLAssertPassthrough(Operand::Evaluate(ctx, op2), DefLand::Parse);
 
-				return ctx.returnFromFunction(AMLDataObjectRework((op1 != 0 && op2 != 0) ? 1 : 0));
+				return ctx.returnFromFunction(AMLDataObject((op1 != 0 && op2 != 0) ? 1 : 0));
 			}
 		}
 		namespace DefLor
@@ -1399,7 +1446,7 @@ namespace AML
 				// Operand
 				AMLAssertPassthrough(Operand::Evaluate(ctx, op2), DefLor::Parse);
 
-				return ctx.returnFromFunction(AMLDataObjectRework((op1 != 0 || op2 != 0) ? 1 : 0));
+				return ctx.returnFromFunction(AMLDataObject((op1 != 0 || op2 != 0) ? 1 : 0));
 			}
 		}
 		namespace DefLnot
@@ -1411,7 +1458,7 @@ namespace AML
 				// Operand
 				AMLAssertPassthrough(Operand::Evaluate(ctx, op), DefLnot::Parse);
 
-				return ctx.returnFromFunction(AMLDataObjectRework(op == 0 ? 1 : 0));
+				return ctx.returnFromFunction(AMLDataObject(op == 0 ? 1 : 0));
 			}
 		}
 		namespace DefLequal
@@ -1426,7 +1473,7 @@ namespace AML
 				// Operand
 				AMLAssertPassthrough(Operand::Evaluate(ctx, op2), DefLequal::Parse);
 
-				return ctx.returnFromFunction(AMLDataObjectRework(op1 == op2 ? 1 : 0));
+				return ctx.returnFromFunction(AMLDataObject(op1 == op2 ? 1 : 0));
 			}
 		}
 		namespace DefLgreater
@@ -1441,7 +1488,7 @@ namespace AML
 				// Operand
 				AMLAssertPassthrough(Operand::Evaluate(ctx, op2), DefLgreater::Parse);
 
-				return ctx.returnFromFunction(AMLDataObjectRework(op1 > op2 ? 1 : 0));
+				return ctx.returnFromFunction(AMLDataObject(op1 > op2 ? 1 : 0));
 			}
 		}
 		namespace DefLless
@@ -1456,7 +1503,7 @@ namespace AML
 				// Operand
 				AMLAssertPassthrough(Operand::Evaluate(ctx, op2), DefLless::Parse);
 
-				return ctx.returnFromFunction(AMLDataObjectRework(op1 < op2 ? 1 : 0));
+				return ctx.returnFromFunction(AMLDataObject(op1 < op2 ? 1 : 0));
 			}
 		}
 		namespace DefToBuffer
@@ -1563,7 +1610,7 @@ namespace AML
 			bool Parse(AMLContext &ctx)
 			{
 				AMLAssert(ctx.check(sizeof(tn)), endOfStreamError, ImmediateConst::Parse);
-				return ctx.returnFromFunction(AMLDataObjectRework(ctx.pop<tn>()));
+				return ctx.returnFromFunction(AMLDataObject(ctx.pop<tn>()));
 			}
 		}
 		namespace StringObj
@@ -1579,7 +1626,7 @@ namespace AML
 				}
 
 				// NullChar
-				ctx.returnFromFunction(AMLDataObjectRework(str));
+				ctx.returnFromFunction(AMLDataObject(str));
 				AMLAssert(ctx.assertPop(NameString::nullChar), endOfStreamError, StringObj::Parse);
 				
 				return true;
@@ -1590,14 +1637,14 @@ namespace AML
 			template <ull val>
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.returnFromFunction(AMLDataObjectRework((int64_t)val));
+				return ctx.returnFromFunction(AMLDataObject((int64_t)val));
 			}
 
 			template <>
 			bool Parse<0xff>(AMLContext &ctx)
 			{
 				// OnesOp depends on the size of the word
-				return ctx.returnFromFunction(AMLDataObjectRework(
+				return ctx.returnFromFunction(AMLDataObject(
 					(int64_t)(ctx.GetIntegerSize() == 4 ? (uint)(-1) : (ull)(-1))
 				));
 			}
@@ -1643,11 +1690,30 @@ namespace AML
 				AMLAssertPassthrough(NameSeg::Parse(ctx), NamedField::Parse);
 				AMLAssert(ctx.returnValue.getType() == stringType, unknownError, NamedField::Parse);
 				ctx.debug_info() << "NamedField (" << *ctx.returnValue.readObject<string>() << ", ";
+				AMLDataObject name = ctx.returnValue;
 
 				// PkgLength
 				AMLAssertPassthrough(PkgLength::Parse(ctx), NamedField::Parse);
 				AMLAssert(ctx.returnValue.getType() == integerType, unknownError, NamedField::Parse);
 				ctx.debug_info(true) << ctx.returnValue.readInt64() << ")\n";
+
+				if (ctx.metadata.fieldListMetadata.operationRegion != nullptr)
+				{
+					ACPIField* field = new ACPIField(
+						ctx.metadata.fieldListMetadata.operationRegion,
+						ctx.metadata.fieldListMetadata.bitOffset,
+						ctx.returnValue.readInt64(),
+						ctx.metadata.fieldListMetadata.flags.raw
+					);
+
+					if (!ctx.currentScope->add(*name.readObject<string>(), field))
+					{
+						delete field;
+						return ctx.logError(inexistentNamespaceError);
+					}
+
+					ctx.metadata.fieldListMetadata.bitOffset += field->bitLen;
+				}
 
 				return true;
 			}
@@ -1659,6 +1725,11 @@ namespace AML
 				// PkgLength
 				AMLAssertPassthrough(PkgLength::Parse(ctx), ReservedField::Parse);
 				AMLAssert(ctx.returnValue.getType() == integerType, unknownError, ReservedField::Parse);
+
+				if (ctx.metadata.fieldListMetadata.operationRegion != nullptr)
+				{
+					ctx.metadata.fieldListMetadata.bitOffset += ctx.returnValue.readInt64();
+				}
 
 				ctx.debug_info() << "ReservedField (" << ctx.returnValue.readInt64() << ")\n";
 
@@ -1783,7 +1854,7 @@ namespace AML
 			{
 				if (ctx.assertPop<byte>(0x00))
 				{
-					return ctx.returnFromFunction(AMLDataObjectRework());
+					return ctx.returnFromFunction(AMLDataObject());
 				}
 
 				return SuperName::Parse(ctx);
@@ -1817,7 +1888,7 @@ namespace AML
 				// BuffPkgStrObj
 				AMLAssertPassthrough(SimpleName::Parse(ctx), DefIndex::ParseAsReference);
 				AMLAssert(ctx.returnValue.getType() == packageType, unexpectedExpressionTypeError, DefIndex::ParseAsReference);
-				AMLDataObjectRework obj = ctx.returnValue;
+				AMLDataObject obj = ctx.returnValue;
 
 				// IndexValue
 				ull idx;
@@ -1827,7 +1898,7 @@ namespace AML
 				AMLAssertPassthrough(Target::Parse(ctx), DefIndex::ParseAsReference);
 				AMLAssert(ctx.returnValue.getTrueType() == voidType, unknownError, DefIndex::ParseAsReference);
 
-				PackageObjectRework* pkg = obj.readObject<PackageObjectRework>();
+				PackageObject* pkg = obj.readObject<PackageObject>();
 				AMLAssert(idx < pkg->getSize(), indexOutOfRangeError, DefIndex::ParseAsReference);
 
 				return ctx.returnFromFunction(pkg->at(idx).getRef());

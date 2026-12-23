@@ -134,7 +134,7 @@ namespace AML
 
 		return result;
 	}
-	bool ExecuteMethod(const string& name, AMLDataObjectRework& retVal, const vector<AMLDataObjectRework>& args)
+	bool ExecuteMethod(const string& name, AMLDataObject& retVal, const vector<AMLDataObject>& args)
 	{
 		ACPIMethod *method = (ACPIMethod*)ACPI::GetRootNamespace()->get(name, ACPI::ACPINamedObject::methodType);
 

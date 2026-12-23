@@ -180,7 +180,7 @@ namespace ACPI
 				cout << "  Entry type = 5 (Local APIC address override)\n";
 
 				MADT::EntryType5 *entrySpecialized = (MADT::EntryType5*)entry;
-				cout << "  Local APIC 64-bit address override = " << (void*&)entrySpecialized->localAPIDAddressOverride << '\n';
+				cout << "  Local APIC 64-bit address override = " << (void*&)(ull&)entrySpecialized->localAPIDAddressOverride << '\n';
 
 				break;
 			}

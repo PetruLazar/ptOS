@@ -28,5 +28,8 @@ public:
 		T &t = *this;
 		return t = val;
 	}
+	inline operator T const volatile &() const volatile { return *(T *)this; }
+	inline operator T volatile &() volatile { return *(T *)this; }
+	inline operator T const &() const { return *(T *)this; }
 	inline operator T &() { return *(T *)this; }
 };
