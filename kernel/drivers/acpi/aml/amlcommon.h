@@ -120,6 +120,25 @@ namespace AML
 			std::cout << indentation << "}\n";
 		}
 	};
+	class ACPIName : public ACPI::ACPINamedObject
+	{
+	private:
+		virtual ACPINamedObject* getChild(const std::string& simpleName, ScopeType desiredType = anyType) override { return nullptr; }
+		virtual bool addChild(const std::string& simpleName, ACPINamedObject* obj)  override { return false; }
+
+	public:
+		AMLDataObject object;
+
+		ACPIName(const AMLDataObject &obj) : ACPINamedObject(nameType)
+		{
+			object.assign(obj);
+		}
+
+		virtual void DisplayContents(std::string &indentation) override
+		{
+			std::cout << indentation << "Name (" << GetSimpleName() << ", " << object << ")\n";
+		}
+	};
 	class ACPIMethod : public ACPI::ACPINamedObject
 	{
 	private:
@@ -151,37 +170,7 @@ namespace AML
 			std::cout << indentation << "Method (" << GetSimpleName() << ", " << flags.fields.argCount << " args, " << (flags.fields.serialized ? "S" : "nS") << ", Sync " << flags.fields.syncLevel << "), { " << methodLen << " bytes... } at " << (void*)methodStart << "\n";
 		}
 	};
-	class ACPIOpRegion : public ACPI::ACPINamedObject
-	{
-	private:
-		virtual ACPINamedObject* getChild(const std::string& simpleName, ScopeType desiredType = anyType) override { return nullptr; }
-		virtual bool addChild(const std::string& simpleName, ACPINamedObject* obj)  override { return false; }
-
-	public:
-		enum RegionSpace : byte
-		{
-			SystemMemory,
-			SystemIO,
-			PCI_Config,
-			EmbeddedControl,
-			SMBus,
-			SystemCMOS,
-			PciBarTarget,
-			IPMI,
-			GeneralPurposeIO,
-			GenericSerialBus,
-			PCC
-		} regionSpace;
-		ull regionOffset;
-		ull regionLen;
-
-		ACPIOpRegion(RegionSpace regionSpace, ull regionOffset, ull regionLen) : regionSpace(regionSpace), regionOffset(regionOffset), regionLen(regionLen), ACPINamedObject(opRegionType) { }
-
-		virtual void DisplayContents(std::string &indentation) override
-		{
-			std::cout << indentation << "OpRegion (" << GetSimpleName() << ", space " << regionSpace << ", at 0x" << std::ostream::base::hex << regionOffset << std::ostream::base::dec << ", " << regionLen << " bytes)\n";
-		}
-	};
+	class ACPIOpRegion;
 	class ACPIField : public ACPI::ACPINamedObject
 	{
 	private:
@@ -217,18 +206,47 @@ namespace AML
 				UpdateRule updateRule : 2;
 			} fields;
 		} flags;
+		bool isBuffer;
 
-		ACPIField(ACPIOpRegion* opRegion, uint bitOffset, byte bitLen, byte flags) : opRegion(opRegion), bitOffset(bitOffset), bitLen(bitLen), ACPINamedObject(fieldType)
+		ACPIField(ACPIOpRegion* opRegion, uint bitOffset, byte bitLen, byte flags, bool isBuffer) : opRegion(opRegion), bitOffset(bitOffset), bitLen(bitLen), isBuffer(isBuffer), ACPINamedObject(fieldType)
 		{
 			this->flags.raw = flags;
 		}
 
+		virtual void DisplayContents(std::string &indentation) override;
+	};
+	class ACPIOpRegion : public ACPI::ACPINamedObject
+	{
+	private:
+		virtual ACPINamedObject* getChild(const std::string& simpleName, ScopeType desiredType = anyType) override { return nullptr; }
+		virtual bool addChild(const std::string& simpleName, ACPINamedObject* obj)  override { return false; }
+
+	public:
+		enum RegionSpace : byte
+		{
+			SystemMemory,
+			SystemIO,
+			PCI_Config,
+			EmbeddedControl,
+			SMBus,
+			SystemCMOS,
+			PciBarTarget,
+			IPMI,
+			GeneralPurposeIO,
+			GenericSerialBus,
+			PCC
+		} regionSpace;
+		ull regionOffset;
+		ull regionLen;
+
+		ACPIOpRegion(RegionSpace regionSpace, ull regionOffset, ull regionLen) : regionSpace(regionSpace), regionOffset(regionOffset), regionLen(regionLen), ACPINamedObject(opRegionType) { }
+
 		virtual void DisplayContents(std::string &indentation) override
 		{
-			std::string opRegionPath;
-			opRegion->getFullPath(opRegionPath);
-			std::cout << indentation << "Field (" << GetSimpleName() << ", OpRegion \"" << opRegionPath << "\", bits " << bitOffset << '-' << (bitOffset + bitLen - 1) << ")\n";
+			std::cout << indentation << "OpRegion (" << GetSimpleName() << ", space " << regionSpace << ", at 0x" << std::ostream::base::hex << regionOffset << std::ostream::base::dec << ", " << regionLen << " bytes)\n";
 		}
+
+		void access(ull bitOffset, uint bitLen, ACPIField::AccessType accessType, ACPIField::UpdateRule updateRule, bool write, int64_t &val);
 	};
 
 	class AMLContext

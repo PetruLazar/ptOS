@@ -18,7 +18,8 @@ namespace AML
 
 		// special
 		variableType,
-		fieldType
+		integerFieldType,
+		bufferFieldType,
 	};
 	enum ErrorType
 	{
@@ -51,6 +52,7 @@ namespace AML
 
 	class PackageObject;
 
+	class ACPIField;
 	class AMLDataObject
 	{
 		class VariableStorage
@@ -61,8 +63,8 @@ namespace AML
 			inline void deallocate(ExpressionType type);
 
 		public:
-			VariableStorage(void* ptr) : ptr(ptr), refCount(1) {}
-			VariableStorage(const VariableStorage& other) = delete;
+			inline VariableStorage(void* ptr) : ptr(ptr), refCount(1) {}
+			inline VariableStorage(const VariableStorage& other) = delete;
 
 			template <class T>
 			inline T* deref() { return (T*)ptr; }
@@ -88,6 +90,8 @@ namespace AML
 			case voidType:
 			case integerType:
 			case variableType:
+			case integerFieldType:
+			// case bufferFieldType:
 				return false;
 			default:
 				return true;
@@ -100,6 +104,7 @@ namespace AML
 		inline AMLDataObject(std::string* str) : type(stringType), storage(new VariableStorage(str)) {}
 		inline AMLDataObject(std::vector<byte>* buffer) : type(bufferType), storage(new VariableStorage(buffer)) {}
 		inline AMLDataObject(PackageObject* package) : type(packageType), storage(new VariableStorage(package)) {}
+		inline AMLDataObject(ACPIField* field) : type(integerFieldType), storage((VariableStorage*)field) {}
 		inline AMLDataObject(const AMLDataObject& other)
 		{
 			storage = other.storage;
@@ -114,36 +119,7 @@ namespace AML
 				storage->dec_refCount(type);
 		}
 
-		inline void assign(const AMLDataObject& other)
-		{
-			if (type == variableType)
-				return ((AMLDataObject*)storage)->assign(other);
-
-			if (type == fieldType)
-			{
-				if (other.getType() == integerType)
-				{
-					// field type can only get ints assigned
-				}
-				return;
-			}
-
-
-			if (needsStorage())
-				storage->dec_refCount(type);
-
-			if (other.needsStorage())
-			{
-				type = other.type;
-				storage = other.storage;
-				storage->inc_refCount();
-			}
-			else
-			{
-				type = integerType;
-				storage = (VariableStorage*)(ull)other.readInt64();
-			}
-		}
+		void assign(const AMLDataObject& other);
 		inline void operator=(const AMLDataObject& other)
 		{
 			if (needsStorage())
@@ -163,8 +139,10 @@ namespace AML
 		{
 			switch (type)
 			{
-			case fieldType:
+			case integerFieldType:
 				return integerType;
+			// case bufferFieldType:
+			// 	return bufferType;
 			case variableType:
 				return ((AMLDataObject*)storage)->getType();
 			}
@@ -178,14 +156,7 @@ namespace AML
 			return retVal;
 		}
 
-		inline int64_t readInt64() const
-		{
-			if (type == variableType)
-				return ((AMLDataObject*)storage)->readInt64();
-			if (type == fieldType)
-				return 0; // to-do: read actual field
-			return (int64_t)(ull)storage;
-		}
+		int64_t readInt64() const;
 		template <class T>
 		inline T* readObject() const
 		{
@@ -194,6 +165,7 @@ namespace AML
 			return storage->deref<T>();
 		}
 	};
+	std::ostream& operator<<(std::ostream&, const AMLDataObject& object);
 
 	class PackageObject : public std::vector<AMLDataObject>
 	{

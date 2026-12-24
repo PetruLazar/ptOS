@@ -115,59 +115,14 @@ namespace AML
 				// DataRefObject
 				AMLAssertPassthrough(DataRefObject::Parse(ctx), DefName::Parse);
 
-				ctx.debug_info() << "Name (" << *name.readObject<string>() << ", [not implemented yet])\n";
-
-				/*switch (ctx.returnValue.getType())
+				ACPIName* obj = new ACPIName(ctx.returnValue);
+				if (!ctx.currentScope->add(*name.readObject<string>(), obj))
 				{
-					case integerType:
-					{
-						ctx.debug_info() << "Name (" << *name.readObject<string>() << ", " << ctx.returnValue.readInt64() << ")\n";
-						break;
-					}
-					case stringType:
-					{
-						ctx.debug_info() << "Name (" << *name.readObject<string>() << ", \"" << *ctx.returnValue.readObject<string>() << "\")\n";
-						break;
-					}
-					case bufferType:
-					{
-						vector<byte> *buffer;
-						ctx.debug_info() << "Name (" << *name.readObject<string>() << ") Buffer(" << ctx.returnValue.readObject<vector<byte>>()->getSize() << ") {\n";
-						ctx.indent();
-						for (byte b : *ctx.returnValue.readObject<vector<byte>>())
-						{
-							ctx.debug_info() << ostream::base::hex << "0x" << b << ",\n" << ostream::base::dec;
-						}
-						ctx.outdent();
-						ctx.debug_info() << "}\n";
-						break;
-					}
-					case packageType:
-					{
-						PackageObject *package;
-						ctx.debug_info() << "Name (" << *name.readObject<string>() << ") Package(" << package->getSize() << ") {\n";
-						ctx.indent();
-						for (auto& elem : *package)
-						{
-							switch (elem.type)
-							{
-							case integerType:
-								ctx.debug_info() << ostream::base::hex << "0x" << elem.val<ull>() << ",\n" << ostream::base::dec;
-								break;
-							case stringType:
-								ctx.debug_info() << '\"' << elem.deref<string>() << "\",\n";
-								break;
-							default:
-								return ctx.logError(unexpectedExpressionTypeError);
-							}
-						}
-						ctx.outdent();
-						ctx.debug_info() << "}\n";
-						break;
-					}
-					default:
-						return ctx.logError(unexpectedExpressionTypeError);
-				}*/
+					delete obj;
+					return ctx.logError(inexistentNamespaceError);
+				}
+
+				ctx.debug_info() << "Name (" << *name.readObject<string>() << ", [not implemented yet])\n";
 
 				return true;
 			}
@@ -318,7 +273,6 @@ namespace AML
 					}
 					break;
 				}
-				// not yet supported
 				case ACPIOpRegion::EmbeddedControl:
 				case ACPIOpRegion::SMBus:
 				case ACPIOpRegion::SystemCMOS:
@@ -328,6 +282,7 @@ namespace AML
 				case ACPIOpRegion::GenericSerialBus:
 				case ACPIOpRegion::PCC:
 				default:
+					// not yet supported
 					break;
 				}
 
@@ -761,30 +716,52 @@ namespace AML
 						// TermArg
 						AMLAssertPassthrough(TermArg::Parse(ctx), ExpressionOpcode::Parse);
 						args[i].assign(ctx.returnValue);
+						cout << "Arg checkpoint: " << args[i] << '\n';
 					}
 
 					// call logic
 					AMLContext subCtx(method, args);
 
+					if (subCtx.lastError != noError)
+					{
+						cout << "Checkpoint 0!! reached!\n";
+						return ctx.logError(unknownError);
+					}
+
+					string methodPath;
+					method->getFullPath(methodPath);
+					cout << "Starting execution of called method " << methodPath << " at " << (void*)subCtx.byteStream << ", " << subCtx.length << " bytes\n";
 					bool result = TermList::Parse(subCtx);
 
-					if (result == false && ctx.lastError == returnFromFunctionRetCode)
+					if (result == false && subCtx.lastError == returnFromFunctionRetCode)
 					{
 						result = true;
-						ctx.lastError = noError;
-						ctx.stackTrace = "\n";
+						subCtx.lastError = noError;
+						subCtx.stackTrace = "";
+					}
+					else if (result == true)
+					{
+						subCtx.returnValue = AMLDataObject();
 					}
 					else
 					{
-						ctx.returnValue = AMLDataObject();
+						ctx.stackTrace += subCtx.stackTrace;
+						ctx.byteStream = subCtx.byteStream; // so that the error location can be displayed
+						return ctx.logError(subCtx.lastError);
 					}
 
-					AMLAssertPassthrough(result == true, ExpressionOpcode::Parse);
-
+					cout << "Checkpoint 6 reached!\n";
 					AMLDataObject retVal;
-					retVal.assign(ctx.returnValue);
+					retVal.assign(subCtx.returnValue);
 
 					return ctx.returnFromFunction(retVal);
+				}
+				case ACPI::ACPINamedObject::fieldType:
+				{
+					// this is a Field, return it so that it can be read/written
+					ACPIField* field = (ACPIField*)object;
+
+					return ctx.returnFromFunction(AMLDataObject(field));
 				}
 				default:
 					return ctx.logError(unhandledElementError);
@@ -1699,20 +1676,27 @@ namespace AML
 
 				if (ctx.metadata.fieldListMetadata.operationRegion != nullptr)
 				{
-					ACPIField* field = new ACPIField(
-						ctx.metadata.fieldListMetadata.operationRegion,
-						ctx.metadata.fieldListMetadata.bitOffset,
-						ctx.returnValue.readInt64(),
-						ctx.metadata.fieldListMetadata.flags.raw
-					);
-
-					if (!ctx.currentScope->add(*name.readObject<string>(), field))
+					uint bitLen = ctx.returnValue.readInt64();
+					bool isBuffer = (bitLen > ctx.GetIntegerSize() * 8);
+					if (!isBuffer)
 					{
-						delete field;
-						return ctx.logError(inexistentNamespaceError);
+						// only integer fields supported for now...
+						ACPIField* field = new ACPIField(
+							ctx.metadata.fieldListMetadata.operationRegion,
+							ctx.metadata.fieldListMetadata.bitOffset,
+							bitLen,
+							ctx.metadata.fieldListMetadata.flags.raw,
+							isBuffer
+						);
+
+						if (!ctx.currentScope->add(*name.readObject<string>(), field))
+						{
+							delete field;
+							return ctx.logError(inexistentNamespaceError);
+						}
 					}
 
-					ctx.metadata.fieldListMetadata.bitOffset += field->bitLen;
+					ctx.metadata.fieldListMetadata.bitOffset += bitLen;
 				}
 
 				return true;

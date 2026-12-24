@@ -484,13 +484,12 @@ void terminal()
 			{
 				cout << "Invalid command.\n";
 			}
-			
 		}
 		else if (subCmd == "dev")
 		{
 			// currently working on: ACPI
 
-			// ...
+			AML::DevTmp();
 		}
 		else if (subCmd == "test")
 		{
