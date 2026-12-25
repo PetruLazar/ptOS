@@ -115,12 +115,7 @@ namespace AML
 				// DataRefObject
 				AMLAssertPassthrough(DataRefObject::Parse(ctx), DefName::Parse);
 
-				ACPIName* obj = new ACPIName(ctx.returnValue);
-				if (!ctx.currentScope->add(*name.readObject<string>(), obj))
-				{
-					delete obj;
-					return ctx.logError(inexistentNamespaceError);
-				}
+				AMLAssertPassthrough(ctx.addNamespaceObject(name, new ACPIName(ctx.returnValue)), DefName::Parse);
 
 				ctx.debug_info() << "Name (" << *name.readObject<string>() << ", [not implemented yet])\n";
 
@@ -265,12 +260,7 @@ namespace AML
 				case ACPIOpRegion::SystemIO:
 				case ACPIOpRegion::PCI_Config:
 				{
-					ACPIOpRegion* opRegion = new ACPIOpRegion(regionSpace, regionOffset, regionLen);
-					if (!ctx.currentScope->add(*name.readObject<string>(), opRegion))
-					{
-						delete opRegion;
-						return ctx.logError(inexistentNamespaceError);
-					}
+					AMLAssertPassthrough(ctx.addNamespaceObject(name, new ACPIOpRegion(regionSpace, regionOffset, regionLen)), DefOpRegion::Parse);
 					break;
 				}
 				case ACPIOpRegion::EmbeddedControl:
@@ -327,12 +317,7 @@ namespace AML
 				AMLAssert(ctx.check(1), endOfStreamError, DefMethod::Parse);
 				flags.raw = ctx.pop<byte>();
 
-				ACPIMethod* method = new ACPIMethod(ctx.currentDefinitionBlockTable, ctx.byteStream, ctx.length, flags.raw);
-				if (!ctx.currentScope->add(*name.readObject<string>(), method))
-				{
-					delete method;
-					return ctx.logError(inexistentNamespaceError);
-				}
+				AMLAssertPassthrough(ctx.addNamespaceObject(name, new ACPIMethod(ctx.currentDefinitionBlockTable, ctx.byteStream, ctx.length, flags.raw)), DefMethod::Parse);
 
 				ctx.debug_info() << "Method (" << *name.readObject<string>() << ", " << (uint)flags.raw << ") {\n";
 				ctx.indent();
@@ -419,11 +404,7 @@ namespace AML
 				AMLDataObject name = ctx.returnValue;
 
 				ACPIDevice* device = new ACPIDevice();
-				if (!ctx.currentScope->add(*name.readObject<string>(), device))
-				{
-					delete device;
-					return ctx.logError(inexistentNamespaceError);
-				}
+				AMLAssertPassthrough(ctx.addNamespaceObject(name, device), DefDevice::Parse);
 				ACPI::ACPINamedObject* oldScope = ctx.currentScope;
 				ctx.currentScope = device;
 
@@ -725,7 +706,6 @@ namespace AML
 					if (subCtx.lastError != noError)
 					{
 						cout << "Checkpoint 0!! reached!\n";
-						return ctx.logError(unknownError);
 					}
 
 					string methodPath;
@@ -1689,11 +1669,7 @@ namespace AML
 							isBuffer
 						);
 
-						if (!ctx.currentScope->add(*name.readObject<string>(), field))
-						{
-							delete field;
-							return ctx.logError(inexistentNamespaceError);
-						}
+						AMLAssertPassthrough(ctx.addNamespaceObject(name, field), DefField::Parse);
 					}
 
 					ctx.metadata.fieldListMetadata.bitOffset += bitLen;

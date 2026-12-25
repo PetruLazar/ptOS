@@ -627,25 +627,6 @@ namespace AML
 
 	bool DevTmp()
 	{
-		AML::ACPIName* name = (AML::ACPIName*)ACPI::GetRootNamespace()->get("\\_SB_PCI0S08__ADR", ACPI::ACPINamedObject::nameType);
-
-		if (name == nullptr)
-		{
-			cout << "nullptr\n";
-			return false;
-		}
-
-		auto& var = name->object;
-		cout << var << '\n';
-
-		// byte val[4];
-		// *(dword*)val = PCI::getConfigReg(0, 1, 0, 0x60);
-
-		// cout << "PRQ0 = " << val[0];
-		// cout << "\nPRQ1 = " << val[1];
-		// cout << "\nPRQ2 = " << val[2];
-		// cout << "\nPRQ3 = " << val[3] << '\n';
-
 		return true;
 	}
 }

@@ -41,7 +41,7 @@ namespace ACPI
 
 	protected:
 		std::vector<ACPINamedObject*> children;
-		
+
 		ACPINamedObject(ScopeType scopeType) : scopeType(scopeType) { }
 
 		virtual ACPINamedObject* getChild(const std::string& simpleName, ScopeType desiredType = anyType)
@@ -67,8 +67,23 @@ namespace ACPI
 	public:
 		virtual ~ACPINamedObject()
 		{
+			if (parent != nullptr)
+			{
+				for (ull i = 0; i < parent->children.getSize(); i++)
+				{
+					if (parent->children[i] == this)
+					{
+						parent->children.erase(i);
+						break;
+					}
+				}
+			}
+
 			for (auto elem : children)
+			{
+				elem->parent = nullptr;
 				delete elem;
+			}
 		}
 
 		inline const std::string& GetSimpleName() { return simpleName; }

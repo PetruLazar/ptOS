@@ -141,10 +141,6 @@ namespace AML
 	};
 	class ACPIMethod : public ACPI::ACPINamedObject
 	{
-	private:
-		virtual ACPINamedObject* getChild(const std::string& simpleName, ScopeType desiredType = anyType) override { return nullptr; }
-		virtual bool addChild(const std::string& simpleName, ACPINamedObject* obj)  override { return false; }
-
 	public:
 		const ACPI::DefinitionBlockSDT* currentDefinitionBlockTable;
 		union Flags
@@ -167,7 +163,11 @@ namespace AML
 
 		virtual void DisplayContents(std::string &indentation) override
 		{
-			std::cout << indentation << "Method (" << GetSimpleName() << ", " << flags.fields.argCount << " args, " << (flags.fields.serialized ? "S" : "nS") << ", Sync " << flags.fields.syncLevel << "), { " << methodLen << " bytes... } at " << (void*)methodStart << "\n";
+			std::cout << indentation << "Method (" << GetSimpleName() << ", " << flags.fields.argCount << " args, " << (flags.fields.serialized ? "S" : "nS") << ", Sync " << flags.fields.syncLevel << "), { " << methodLen << " bytes... } at " << (void*)methodStart << " {\n";
+			indentation += "  ";
+			for (auto elem : children) elem->DisplayContents(indentation);
+			indentation.erase(indentation.length() - 2, 2);
+			std::cout << indentation << "}\n";
 		}
 	};
 	class ACPIOpRegion;
@@ -277,7 +277,7 @@ namespace AML
 			runtime = true;
 
 			output_stream = &std::nullout;
-			currentScope = method; // maybe get parent instead?
+			currentScope = method;
 
 			if (method->flags.fields.argCount != args.getSize())
 			{
@@ -290,17 +290,46 @@ namespace AML
 			locals.reserve(8);
 			locals.resize(8);
 		}
-
+		~AMLContext()
+		{
+			if (runtime)
+			{
+				for (auto elem : addedObjects)
+				{
+					delete elem;
+				}
+			}
+		}
 		// context data
 		bool runtime;
 		std::vector<AMLDataObject> args;
 		std::vector<AMLDataObject> locals;
-		ACPI::ACPINamedObject* currentScope;
 
 		// context helpers
 		inline byte GetIntegerSize()
 		{
 			return currentDefinitionBlockTable->header.revision < 2 ? 4 : 8;
+		}
+
+		// namespace management
+		ACPI::ACPINamedObject* currentScope;
+		std::vector<ACPI::ACPINamedObject*> addedObjects;
+		inline bool addNamespaceObject(const std::string& name, ACPI::ACPINamedObject* object)
+		{
+			if (currentScope->add(name, object))
+			{
+				addedObjects.push_back(object);
+				return true;
+			}
+			else
+			{
+				delete object;
+				return logError(inexistentNamespaceError);
+			}
+		}
+		inline bool addNamespaceObject(const AMLDataObject& name, ACPI::ACPINamedObject* object)
+		{
+			return addNamespaceObject(*name.readObject<std::string>(), object);
 		}
 
 		// context metadata
