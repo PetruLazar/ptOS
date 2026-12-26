@@ -28,10 +28,11 @@ namespace AML
 		namespace NameString { bool Parse(AMLContext &ctx); }
 		namespace NameSeg { bool Parse(AMLContext &ctx); }
 		namespace DefCreateBitField { bool Parse(AMLContext &ctx); static constexpr byte opCode = 0x8d; }
-		namespace DefCreateByteField { bool Parse(AMLContext &ctx); static constexpr byte opCode = 0x8c; }
-		namespace DefCreateDWordField { bool Parse(AMLContext &ctx); static constexpr byte opCode = 0x8a; }
-		namespace DefCreateQWordField { bool Parse(AMLContext &ctx); static constexpr byte opCode = 0x8f; }
-		namespace DefCreateWordField { bool Parse(AMLContext &ctx); static constexpr byte opCode = 0x8b; }
+		namespace DefCreateByteField { static constexpr byte opCode = 0x8c; }
+		namespace DefCreateDWordField { static constexpr byte opCode = 0x8a; }
+		namespace DefCreateQWordField { static constexpr byte opCode = 0x8f; }
+		namespace DefCreateWordField { static constexpr byte opCode = 0x8b; }
+		namespace DefCreateFixedField { template <int bitLength> bool Parse(AMLContext &ctx); }
 		namespace DefBreak { bool Parse(AMLContext &ctx); static constexpr byte opCode = 0xa5; }
 		namespace DefBreakPoint { bool Parse(AMLContext &ctx); static constexpr byte opCode = 0xcc; }
 		namespace DefContinue { bool Parse(AMLContext &ctx); static constexpr byte opCode = 0x9f; }

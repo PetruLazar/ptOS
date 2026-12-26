@@ -63,6 +63,13 @@
 	return ((Operation)fallbackOperation)(ctx);		\
 }
 
+#define AMLThrow(errType, location) {		\
+	ctx.stackTraceEntry(#location, STRINGIFY(__LINE__));	\
+	return ctx.logError(errType);		\
+}
+
+#define AMLTrace(location) ctx.stackTraceEntry(#location, STRINGIFY(__LINE__))
+
 #define AMLAssert(cond, errType, location) if (!(cond))		\
 {		\
 	ctx.stackTraceEntry(#location, STRINGIFY(__LINE__));		\
@@ -215,6 +222,26 @@ namespace AML
 
 		virtual void DisplayContents(std::string &indentation) override;
 	};
+	class ACPIBufferField : public ACPI::ACPINamedObject
+	{
+	private:
+		virtual ACPINamedObject* getChild(const std::string& simpleName, ScopeType desiredType = anyType) override { return nullptr; }
+		virtual bool addChild(const std::string& simpleName, ACPINamedObject* obj)  override { return false; }
+
+	public:
+		AMLDataObject buffer;
+		uint bitOffset;
+		uint bitLen;
+
+		ACPIBufferField(const AMLDataObject& buffer, uint bitOffset, uint bitLen) : buffer(buffer), bitOffset(bitOffset), bitLen(bitLen), ACPINamedObject(bufferSubFieldType) {}
+
+		virtual void DisplayContents(std::string & indentation) override
+		{
+			std::cout << indentation << "BufferField (" << GetSimpleName() << ", " << bitLen / 8 << " bytes at Idx " << bitOffset / 8 << ")\n";
+		}
+
+		void access(bool write, int64_t &val);
+	};
 	class ACPIOpRegion : public ACPI::ACPINamedObject
 	{
 	private:
@@ -333,15 +360,12 @@ namespace AML
 		}
 
 		// context metadata
-		union MetadataType
+		struct
 		{
-			struct
-			{
-				ACPIOpRegion* operationRegion;
-				uint bitOffset;
-				ACPIField::Flags flags;
-			} fieldListMetadata;
-		} metadata;
+			ACPIOpRegion* operationRegion;
+			uint bitOffset;
+			ACPIField::Flags flags;
+		} fieldListMetadata;
 
 		// sub-context handling
 		std::vector<const byte*> subContextStream;

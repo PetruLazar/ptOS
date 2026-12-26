@@ -29,10 +29,10 @@ namespace AML
 
 				// NamedObj
 				{ DefCreateBitField::opCode, DefCreateBitField::Parse },
-				{ DefCreateByteField::opCode, DefCreateByteField::Parse },
-				{ DefCreateDWordField::opCode, DefCreateDWordField::Parse },
-				{ DefCreateQWordField::opCode, DefCreateQWordField::Parse },
-				{ DefCreateWordField::opCode, DefCreateWordField::Parse },
+				{ DefCreateByteField::opCode, DefCreateFixedField::Parse<8> },
+				{ DefCreateDWordField::opCode, DefCreateFixedField::Parse<32> },
+				{ DefCreateQWordField::opCode, DefCreateFixedField::Parse<64> },
+				{ DefCreateWordField::opCode, DefCreateFixedField::Parse<16> },
 				{ DefExternal::opCode, DefExternal::Parse },
 				{ DefMethod::opCode, DefMethod::Parse },
 
@@ -99,7 +99,7 @@ namespace AML
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefAlias::Parse);
 			}
 		}
 		namespace DefName
@@ -167,63 +167,63 @@ namespace AML
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefBankField::Parse);
 			}
 		}
 		namespace DefCreateBitField
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
-			}
-		}
-		namespace DefCreateByteField
-		{
-			bool Parse(AMLContext &ctx)
-			{
-				return ctx.logError(unhandledElementError);
-			}
-		}
-		namespace DefCreateDWordField
-		{
-			bool Parse(AMLContext &ctx)
-			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefCreateBitField::Parse);
 			}
 		}
 		namespace DefCreateField
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefCreateField::Parse);
 			}
 		}
-		namespace DefCreateQWordField
+		namespace DefCreateFixedField
 		{
+			template <int bitLength>
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
-			}
-		}
-		namespace DefCreateWordField
-		{
-			bool Parse(AMLContext &ctx)
-			{
-				return ctx.logError(unhandledElementError);
+				// SourceBuff
+				AMLAssertPassthrough(TermArg::Parse(ctx), DefCreateFixedField::Parse);
+				AMLAssert(ctx.returnValue.getType() == bufferType, unexpectedExpressionTypeError, DefCreateFixedField::Parse);
+				AMLDataObject buffer = ctx.returnValue;
+
+				// ByteIndex
+				AMLAssertPassthrough(TermArg::Parse(ctx), DefCreateFixedField::Parse);
+				AMLAssert(ctx.returnValue.getType() == integerType, unexpectedExpressionTypeError, DefCreateFixedField::Parse);
+				uint byteIdx = ctx.returnValue.readInt64();
+
+				// NameString
+				AMLAssertPassthrough(NameString::Parse(ctx), DefCreateFixedField::Parse);
+				AMLAssert(ctx.returnValue.getType() == stringType, unknownError, DefCreateFixedField::Parse);
+
+				ctx.addNamespaceObject(ctx.returnValue, new ACPIBufferField(
+					buffer,
+					byteIdx * 8,
+					bitLength
+				));
+
+				return true;
 			}
 		}
 		namespace DefDataRegion
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefDataRegion::Parse);
 			}
 		}
 		namespace DefExternal
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefExternal::Parse);
 			}
 		}
 		namespace DefOpRegion
@@ -285,14 +285,14 @@ namespace AML
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefPowerRes::Parse);
 			}
 		}
 		namespace DefThermalZone
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefThermalZone::Parse);
 			}
 		}
 		namespace DefMethod
@@ -363,9 +363,9 @@ namespace AML
 				// prepare metadata
 				if (flags.fields.lockRule == false)
 				{
-					ctx.metadata.fieldListMetadata.operationRegion = opRegion;
-					ctx.metadata.fieldListMetadata.flags.raw = flags.raw;
-					ctx.metadata.fieldListMetadata.bitOffset = 0;
+					ctx.fieldListMetadata.operationRegion = opRegion;
+					ctx.fieldListMetadata.flags.raw = flags.raw;
+					ctx.fieldListMetadata.bitOffset = 0;
 				}
 				else
 				{
@@ -380,9 +380,9 @@ namespace AML
 				ctx.popSubContext();
 
 				// cleanup metadata
-				ctx.metadata.fieldListMetadata.operationRegion = nullptr;
-				ctx.metadata.fieldListMetadata.flags.raw = 0;
-				ctx.metadata.fieldListMetadata.bitOffset = 0;
+				ctx.fieldListMetadata.operationRegion = nullptr;
+				ctx.fieldListMetadata.flags.raw = 0;
+				ctx.fieldListMetadata.bitOffset = 0;
 
 				return true;
 			}
@@ -675,11 +675,7 @@ namespace AML
 				// get object details
 				ACPI::ACPINamedObject* object = ctx.currentScope->get(*name.readObject<string>());
 
-				if (object == nullptr)
-				{
-					cout << "Namespace " << *name.readObject<string>() << " not found.\n";
-					return ctx.logError(inexistentNamespaceError);
-				}
+				AMLAssert(object != nullptr, inexistentNamespaceError, ExpressionOpcode::Parse);
 
 				switch (object->GetScopeType())
 				{
@@ -697,21 +693,17 @@ namespace AML
 						// TermArg
 						AMLAssertPassthrough(TermArg::Parse(ctx), ExpressionOpcode::Parse);
 						args[i].assign(ctx.returnValue);
-						cout << "Arg checkpoint: " << args[i] << '\n';
 					}
 
 					// call logic
 					AMLContext subCtx(method, args);
 
-					if (subCtx.lastError != noError)
-					{
-						cout << "Checkpoint 0!! reached!\n";
-					}
-
 					string methodPath;
 					method->getFullPath(methodPath);
-					cout << "Starting execution of called method " << methodPath << " at " << (void*)subCtx.byteStream << ", " << subCtx.length << " bytes\n";
 					bool result = TermList::Parse(subCtx);
+
+					// string indentation = "";
+					// method->DisplayContents(indentation);
 
 					if (result == false && subCtx.lastError == returnFromFunctionRetCode)
 					{
@@ -727,10 +719,9 @@ namespace AML
 					{
 						ctx.stackTrace += subCtx.stackTrace;
 						ctx.byteStream = subCtx.byteStream; // so that the error location can be displayed
-						return ctx.logError(subCtx.lastError);
+						AMLThrow(subCtx.lastError, ExpressionOpcode::Parse);
 					}
 
-					cout << "Checkpoint 6 reached!\n";
 					AMLDataObject retVal;
 					retVal.assign(subCtx.returnValue);
 
@@ -740,11 +731,15 @@ namespace AML
 				{
 					// this is a Field, return it so that it can be read/written
 					ACPIField* field = (ACPIField*)object;
-
 					return ctx.returnFromFunction(AMLDataObject(field));
 				}
+				case ACPI::ACPINamedObject::nameType:
+				{
+					ACPIName* namedObj = (ACPIName*)object;
+					return ctx.returnFromFunction(namedObj->object);
+				}
 				default:
-					return ctx.logError(unhandledElementError);
+					AMLThrow(unhandledElementError, ExpressionOpcode::Parse);
 				}
 			}
 		}
@@ -789,35 +784,35 @@ namespace AML
 			{
 				AMLSwitchOpcode(possibleOpCodes, possibleExtOpCodes);
 
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DataObject::Parse);
 			}
 		}
 		namespace DefBreak
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefBreak::Parse);
 			}
 		}
 		namespace DefBreakPoint
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefBreakPoint::Parse);
 			}
 		}
 		namespace DefContinue
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefContinue::Parse);
 			}
 		}
 		namespace DefFatal
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefFatal::Parse);
 			}
 		}
 		namespace DefIfElse
@@ -903,28 +898,28 @@ namespace AML
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefNoop::Parse);
 			}
 		}
 		namespace DefNotify
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefNotify::Parse);
 			}
 		}
 		namespace DefRelease
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefRelease::Parse);
 			}
 		}
 		namespace DefReset
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefReset::Parse);
 			}
 		}
 		namespace DefReturn
@@ -934,28 +929,28 @@ namespace AML
 				// ArgObject
 				AMLAssertPassthrough(TermArg::Parse(ctx), DefReturn::Parse);
 
-				return ctx.logError(returnFromFunctionRetCode);
+				AMLThrow(returnFromFunctionRetCode, DefReturn::Parse);
 			}
 		}
 		namespace DefSignal
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefSignal::Parse);
 			}
 		}
 		namespace DefSleep
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefSleep::Parse);
 			}
 		}
 		namespace DefStall
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefStall::Parse);
 			}
 		}
 		namespace DefWhile
@@ -1039,12 +1034,13 @@ namespace AML
 					if (PackageElement::Parse(ctx) == false)
 					{
 						delete package;
+						AMLTrace(DefPackage::Parse);
 						return false;
 					}
 					if (idx >= numElements)
 					{
 						delete package;
-						return ctx.logError(tooManyPackageInitializersError);
+						AMLThrow(tooManyPackageInitializersError, DefPackage::Parse);
 					}
 					package->at(idx++).assign(ctx.returnValue);
 				}
@@ -1057,7 +1053,7 @@ namespace AML
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefVarPackage::Parse);
 			}
 		}
 		namespace DefStore
@@ -1097,7 +1093,7 @@ namespace AML
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefConcat::Parse);
 			}
 		}
 		namespace DefSubtract
@@ -1175,7 +1171,7 @@ namespace AML
 				// Remainder
 				// Quotient
 
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefDivide::Parse);
 			}
 		}
 		namespace DefShiftLeft
@@ -1331,49 +1327,49 @@ namespace AML
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefFindSetLeftBit::Parse);
 			}
 		}
 		namespace DefFindSetRightBit
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefFindSetRightBit::Parse);
 			}
 		}
 		namespace DefConcatRes
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefConcatRes::Parse);
 			}
 		}
 		namespace DefMod
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefMod::Parse);
 			}
 		}
 		namespace DefSizeOf
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefSizeOf::Parse);
 			}
 		}
 		namespace DefMatch
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefMatch::Parse);
 			}
 		}
 		namespace DefObjectType
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefObjectType::Parse);
 			}
 		}
 		namespace DefLand
@@ -1467,98 +1463,98 @@ namespace AML
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefToBuffer::Parse);
 			}
 		}
 		namespace DefToDecimalString
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefToDecimalString::Parse);
 			}
 		}
 		namespace DefToHexString
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefToHexString::Parse);
 			}
 		}
 		namespace DefToInteger
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefToInteger::Parse);
 			}
 		}
 		namespace DefToString
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefToString::Parse);
 			}
 		}
 		namespace DefCopyObject
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefCopyObject::Parse);
 			}
 		}
 		namespace DefMid
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefMid::Parse);
 			}
 		}
 		namespace DefCondRefOf
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefCondRefOf::Parse);
 			}
 		}
 		namespace DefLoadTable
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefLoadTable::Parse);
 			}
 		}
 		namespace DefAcquire
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefAcquire::Parse);
 			}
 		}
 		namespace DefWait
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefWait::Parse);
 			}
 		}
 		namespace DefFromBCD
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefFromBCD::Parse);
 			}
 		}
 		namespace DefToBCD
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefToBCD::Parse);
 			}
 		}
 		namespace DefTimer
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefTimer::Parse);
 			}
 		}
 		namespace ImmediateConst
@@ -1610,7 +1606,7 @@ namespace AML
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, RevisionOp::Parse);
 			}
 		}
 		namespace FieldList
@@ -1654,7 +1650,7 @@ namespace AML
 				AMLAssert(ctx.returnValue.getType() == integerType, unknownError, NamedField::Parse);
 				ctx.debug_info(true) << ctx.returnValue.readInt64() << ")\n";
 
-				if (ctx.metadata.fieldListMetadata.operationRegion != nullptr)
+				if (ctx.fieldListMetadata.operationRegion != nullptr)
 				{
 					uint bitLen = ctx.returnValue.readInt64();
 					bool isBuffer = (bitLen > ctx.GetIntegerSize() * 8);
@@ -1662,17 +1658,17 @@ namespace AML
 					{
 						// only integer fields supported for now...
 						ACPIField* field = new ACPIField(
-							ctx.metadata.fieldListMetadata.operationRegion,
-							ctx.metadata.fieldListMetadata.bitOffset,
+							ctx.fieldListMetadata.operationRegion,
+							ctx.fieldListMetadata.bitOffset,
 							bitLen,
-							ctx.metadata.fieldListMetadata.flags.raw,
+							ctx.fieldListMetadata.flags.raw,
 							isBuffer
 						);
 
 						AMLAssertPassthrough(ctx.addNamespaceObject(name, field), DefField::Parse);
 					}
 
-					ctx.metadata.fieldListMetadata.bitOffset += bitLen;
+					ctx.fieldListMetadata.bitOffset += bitLen;
 				}
 
 				return true;
@@ -1686,9 +1682,9 @@ namespace AML
 				AMLAssertPassthrough(PkgLength::Parse(ctx), ReservedField::Parse);
 				AMLAssert(ctx.returnValue.getType() == integerType, unknownError, ReservedField::Parse);
 
-				if (ctx.metadata.fieldListMetadata.operationRegion != nullptr)
+				if (ctx.fieldListMetadata.operationRegion != nullptr)
 				{
-					ctx.metadata.fieldListMetadata.bitOffset += ctx.returnValue.readInt64();
+					ctx.fieldListMetadata.bitOffset += ctx.returnValue.readInt64();
 				}
 
 				ctx.debug_info() << "ReservedField (" << ctx.returnValue.readInt64() << ")\n";
@@ -1700,21 +1696,21 @@ namespace AML
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, AccessField::Parse);
 			}
 		}
 		namespace ExtendedAccessField
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, ExtendedAccessField::Parse);
 			}
 		}
 		namespace ConnectField
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, ConnectField::Parse);
 			}
 		}
 		namespace DataRefObject
@@ -1727,7 +1723,7 @@ namespace AML
 					return DataObject::Parse(ctx);
 
 				// ObjectReference
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DataRefObject:Parse);
 			}
 		}
 		namespace PackageElement
@@ -1804,8 +1800,25 @@ namespace AML
 					return LocalObj::ParseAsSimpleName(ctx);
 				}
 
-				return ctx.logError(unhandledElementError); // DefIndex::ParseAsReference relies on only ArgObj or LocalObj; change when implementing the name string stuff
-				return NameString::Parse(ctx);
+				// NameString
+				AMLAssertPassthrough(NameString::Parse(ctx), SimpleName::Parse);
+				AMLAssert(ctx.returnValue.getType() == stringType, unknownError, SimpleName::Parse);
+				AMLDataObject name = ctx.returnValue;
+
+				ACPI::ACPINamedObject* object = ctx.currentScope->get(*name.readObject<string>());
+
+				AMLAssert(object != nullptr, inexistentNamespaceError, SimpleName::Parse);
+
+				switch (object->GetScopeType())
+				{
+				case ACPI::ACPINamedObject::bufferSubFieldType:
+				{
+					ACPIBufferField* field = (ACPIBufferField*)object;
+					return ctx.returnFromFunction(AMLDataObject(field));
+				}
+				default:
+					AMLThrow(unhandledElementError, SimpleName::Parse);
+				}
 			}
 		}
 		namespace Target
@@ -1824,21 +1837,21 @@ namespace AML
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DebugObj::Parse);
 			}
 		}
 		namespace DefRefOf
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefRefOf::Parse);
 			}
 		}
 		namespace DefDerefOf
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefDerefOf::Parse);
 			}
 		}
 		namespace DefIndex
@@ -1871,14 +1884,14 @@ namespace AML
 
 				// Target
 
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, DefIndex::Parse);
 			}
 		}
 		namespace UserTermObj
 		{
 			bool Parse(AMLContext &ctx)
 			{
-				return ctx.logError(unhandledElementError);
+				AMLThrow(unhandledElementError, UserTermObj::Parse);
 			}
 		}
 

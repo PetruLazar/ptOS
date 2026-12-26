@@ -58,10 +58,10 @@ namespace AML
 			out << *object.readObject<string>();
 			break;
 		case bufferType:
-			out << "buffer { ... }";
+			out << "buffer { " << object.readObject<vector<byte>>()->getSize() << " bytes... }";
 			break;
 		case packageType:
-			out << "package { ... }";
+			out << "package { " << object.readObject<PackageObject>()->getSize() << " elements... }";
 			break;
 		default:
 			out << "unsupported";
@@ -458,6 +458,80 @@ namespace AML
 			val = v;
 		}
 	}
+	void ACPIBufferField::access(bool write, int64_t &val)
+	{
+		vector<byte> &vec = *buffer.readObject<vector<byte>>();
+
+		// range check
+		if ((bitOffset + bitLen - 1) / 8 >= vec.getSize())
+		{
+			if (!write)
+				val = 0;
+
+			return;
+		}
+
+		if (bitOffset % 8 == 0)
+		{
+			switch (bitLen)
+			{
+			case 8:
+			{
+				if (write)
+				{
+					vec[bitOffset / 8] = val;
+				}
+				else
+				{
+					val = vec[bitOffset / 8];
+				}
+				return;
+			}
+			case 16:
+			{
+				if (write)
+				{
+					(word&)vec[bitOffset / 8] = val;
+				}
+				else
+				{
+					val = (word&)vec[bitOffset / 8];
+				}
+				return;
+			}
+			case 32:
+			{
+				if (write)
+				{
+					(dword&)vec[bitOffset / 8] = val;
+				}
+				else
+				{
+					val = (dword&)vec[bitOffset / 8];
+				}
+				return;
+			}
+			case 64:
+			{
+				if (write)
+				{
+					(qword&)vec[bitOffset / 8] = val;
+				}
+				else
+				{
+					val = (qword&)vec[bitOffset / 8];
+				}
+				return;
+			}
+			}
+		}
+
+		// unaligned access is not supported yet
+		if (!write)
+			val = 0;
+
+		return;
+	}
 
 	void AMLDataObject::assign(const AMLDataObject& other)
 	{
@@ -490,6 +564,17 @@ namespace AML
 		// 	}
 		// 	return;
 		// }
+		if (type == bufferSubFieldType)
+		{
+			// write buffer field
+			if (other.getType() == integerType)
+			{
+				int64_t value = other.readInt64();
+				ACPIBufferField* field = (ACPIBufferField*)storage;
+				field->access(true, value);
+			}
+			return;
+		}
 
 		if (needsStorage())
 			storage->dec_refCount(type);
@@ -506,7 +591,6 @@ namespace AML
 			storage = (VariableStorage*)(ull)other.readInt64();
 		}
 	}
-
 	int64_t AMLDataObject::readInt64() const
 	{
 		if (type == variableType)
@@ -524,6 +608,14 @@ namespace AML
 				false,
 				value
 			);
+			return value;
+		}
+		if (type == bufferSubFieldType)
+		{
+			// read buffer field
+			ACPIBufferField* field = (ACPIBufferField*)storage;
+			int64_t value;
+			field->access(false, value);
 			return value;
 		}
 		return (int64_t)(ull)storage;

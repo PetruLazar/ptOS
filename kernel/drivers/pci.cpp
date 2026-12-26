@@ -4,7 +4,8 @@
 #include "net.h"
 #include "../core/sys.h"
 #include "../debug/verbose.h"
-#include "acpi/aml/aml.h"
+#include "acpi/acpi.h"
+#include "acpi/aml/amlcommon.h"
 
 using namespace std;
 
@@ -1012,6 +1013,11 @@ namespace PCI
 			valid = false;
 		}
 
+		AML::AMLDataObject LNKA_CRS;
+		AML::AMLDataObject LNKB_CRS;
+		AML::AMLDataObject LNKC_CRS;
+		AML::AMLDataObject LNKD_CRS;
+		AML::AMLDataObject LNKS_CRS;
 		if (valid)
 		{
 			// LNKA
@@ -1020,35 +1026,121 @@ namespace PCI
 			// LNKD
 			// LNKS
 
-			AML::AMLDataObject retVal;
-			if (AML::ExecuteMethod("_SB_LNKA_CRS", retVal) == false)
+			if (AML::ExecuteMethod("_SB_LNKA_CRS", LNKA_CRS) == false)
 			{
 				cout << "Could not execute LNKA._CRS\n";
+				valid = false;
+			}
+			else
+			{
+				valid = (LNKA_CRS.getType() == AML::bufferType);
 			}
 
-			// if (AML::ExecuteMethod("_SB_LNKB_CRS", retVal) == false)
-			// {
-			// 	cout << "Could not execute LNKB._CRS\n";
-			// }
-			// retVal.deallocate();
+			if (AML::ExecuteMethod("_SB_LNKB_CRS", LNKB_CRS) == false)
+			{
+				cout << "Could not execute LNKB._CRS\n";
+				valid = false;
+			}
+			else
+			{
+				valid = (LNKB_CRS.getType() == AML::bufferType);
+			}
 
-			// if (AML::ExecuteMethod("_SB_LNKC_CRS", retVal) == false)
-			// {
-			// 	cout << "Could not execute LNKC._CRS\n";
-			// }
-			// retVal.deallocate();
+			if (AML::ExecuteMethod("_SB_LNKC_CRS", LNKC_CRS) == false)
+			{
+				cout << "Could not execute LNKC._CRS\n";
+				valid = false;
+			}
+			else
+			{
+				valid = (LNKC_CRS.getType() == AML::bufferType);
+			}
 
-			// if (AML::ExecuteMethod("_SB_LNKD_CRS", retVal) == false)
-			// {
-			// 	cout << "Could not execute LNKD._CRS\n";
-			// }
-			// retVal.deallocate();
+			if (AML::ExecuteMethod("_SB_LNKD_CRS", LNKD_CRS) == false)
+			{
+				cout << "Could not execute LNKD._CRS\n";
+				valid = false;
+			}
+			else
+			{
+				valid = (LNKD_CRS.getType() == AML::bufferType);
+			}
 
-			// if (AML::ExecuteMethod("_SB_LNKS_CRS", retVal) == false)
-			// {
-			// 	cout << "Could not execute LNKS._CRS\n";
-			// }
-			// retVal.deallocate();
+			if (AML::ExecuteMethod("_SB_LNKS_CRS", LNKS_CRS) == false)
+			{
+				cout << "Could not execute LNKS._CRS\n";
+				valid = false;
+			}
+			else
+			{
+				valid = (LNKS_CRS.getType() == AML::bufferType);
+			}
+		}
+
+		if (valid)
+		{
+			vector<byte>
+				&a = *LNKA_CRS.readObject<vector<byte>>(),
+				&b = *LNKB_CRS.readObject<vector<byte>>(),
+				&c = *LNKC_CRS.readObject<vector<byte>>(),
+				&d = *LNKD_CRS.readObject<vector<byte>>(),
+				&s = *LNKS_CRS.readObject<vector<byte>>();
+
+			cout << ostream::base::hex << "LNKA._CRS returned {";
+			for (byte v : a) cout << " 0x" << v;
+			cout << " }\nLNKB._CRS returned {";
+			for (byte v : b) cout << " 0x" << v;
+			cout << " }\nLNKC._CRS returned {";
+			for (byte v : c) cout << " 0x" << v;
+			cout << " }\nLNKD._CRS returned {";
+			for (byte v : d) cout << " 0x" << v;
+			cout << " }\nLNKS._CRS returned {";
+			for (byte v : s) cout << " 0x" << v;
+			cout << " }\n" << ostream::base::dec;
+		}
+
+		AML::ACPIName *LNKA_PRS = (AML::ACPIName*)ACPI::GetRootNamespace()->get("_SB_LNKA_PRS", ACPI::ACPINamedObject::nameType);
+		AML::ACPIName *LNKB_PRS = (AML::ACPIName*)ACPI::GetRootNamespace()->get("_SB_LNKA_PRS", ACPI::ACPINamedObject::nameType);
+		AML::ACPIName *LNKC_PRS = (AML::ACPIName*)ACPI::GetRootNamespace()->get("_SB_LNKA_PRS", ACPI::ACPINamedObject::nameType);
+		AML::ACPIName *LNKD_PRS = (AML::ACPIName*)ACPI::GetRootNamespace()->get("_SB_LNKA_PRS", ACPI::ACPINamedObject::nameType);
+		AML::ACPIName *LNKS_PRS = (AML::ACPIName*)ACPI::GetRootNamespace()->get("_SB_LNKA_PRS", ACPI::ACPINamedObject::nameType);
+
+		if (
+			LNKA_PRS == nullptr ||
+			LNKB_PRS == nullptr ||
+			LNKC_PRS == nullptr ||
+			LNKD_PRS == nullptr ||
+			LNKS_PRS == nullptr ||
+			LNKA_PRS->object.getType() != AML::bufferType ||
+			LNKB_PRS->object.getType() != AML::bufferType ||
+			LNKC_PRS->object.getType() != AML::bufferType ||
+			LNKD_PRS->object.getType() != AML::bufferType ||
+			LNKS_PRS->object.getType() != AML::bufferType 
+		)
+		{
+			valid = false;
+		}
+
+		if (valid)
+		{
+			vector<byte>
+				&a = *LNKA_PRS->object.readObject<vector<byte>>(),
+				&b = *LNKB_PRS->object.readObject<vector<byte>>(),
+				&c = *LNKC_PRS->object.readObject<vector<byte>>(),
+				&d = *LNKD_PRS->object.readObject<vector<byte>>(),
+				&s = *LNKS_PRS->object.readObject<vector<byte>>();
+
+			cout << ostream::base::hex << "LNKA_PRS object is {";
+			for (byte v : a) cout << " 0x" << v;
+			cout << " }\nLNKB_PRS object is {";
+			for (byte v : b) cout << " 0x" << v;
+			cout << " }\nLNKC_PRS object is {";
+			for (byte v : c) cout << " 0x" << v;
+			cout << " }\nLNKD_PRS object is {";
+			for (byte v : d) cout << " 0x" << v;
+			cout << " }\nLNKS_PRS object is {";
+			for (byte v : s) cout << " 0x" << v;
+			cout << " }\n" << ostream::base::dec;
 		}
 	}
 }

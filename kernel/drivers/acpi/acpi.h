@@ -30,6 +30,7 @@ namespace ACPI
 			nameType,
 			opRegionType,
 			fieldType,
+			bufferSubFieldType,
 
 			anyType
 		};

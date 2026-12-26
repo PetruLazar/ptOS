@@ -20,6 +20,7 @@ namespace AML
 		variableType,
 		integerFieldType,
 		bufferFieldType,
+		bufferSubFieldType,
 	};
 	enum ErrorType
 	{
@@ -53,6 +54,7 @@ namespace AML
 	class PackageObject;
 
 	class ACPIField;
+	class ACPIBufferField;
 	class AMLDataObject
 	{
 		class VariableStorage
@@ -92,6 +94,7 @@ namespace AML
 			case variableType:
 			case integerFieldType:
 			// case bufferFieldType:
+			case bufferSubFieldType:
 				return false;
 			default:
 				return true;
@@ -105,6 +108,7 @@ namespace AML
 		inline AMLDataObject(std::vector<byte>* buffer) : type(bufferType), storage(new VariableStorage(buffer)) {}
 		inline AMLDataObject(PackageObject* package) : type(packageType), storage(new VariableStorage(package)) {}
 		inline AMLDataObject(ACPIField* field) : type(integerFieldType), storage((VariableStorage*)field) {}
+		inline AMLDataObject(ACPIBufferField* field) : type(bufferSubFieldType), storage((VariableStorage*)field) {}
 		inline AMLDataObject(const AMLDataObject& other)
 		{
 			storage = other.storage;
@@ -140,6 +144,7 @@ namespace AML
 			switch (type)
 			{
 			case integerFieldType:
+			case bufferSubFieldType:
 				return integerType;
 			// case bufferFieldType:
 			// 	return bufferType;
