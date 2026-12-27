@@ -1,7 +1,12 @@
 #pragma once
-#include <types.h>
 #include <string.h>
-#include "../acpibase.h"
+
+namespace ACPI
+{
+	class ACPIField;
+	class ACPIBufferField;
+	class DefinitionBlockSDT;
+}
 
 namespace AML
 {
@@ -22,39 +27,9 @@ namespace AML
 		bufferFieldType,
 		bufferSubFieldType,
 	};
-	enum ErrorType
-	{
-		// general errors
-		noError,
-		unhandledElementError,
-		endOfStreamError,
-		unexpectedExpressionTypeError,
-
-		// format errors
-		invalidCharacterInNameSegError,
-		inconsistentBufferParametersError,
-		tooManyPackageInitializersError,
-
-		// runtime errors
-		inexistentNamespaceError,
-		incorrectArgCountError,
-		nonRuntimeLocalUsageError,
-		nonRuntimeArgUsageError,
-		argOutOfRangeError,
-		indexOutOfRangeError,
-		noReturnStatementError,
-
-		// non-errors
-		breakLoopRetCode,
-		returnFromFunctionRetCode,
-
-		unknownError
-	};
 
 	class PackageObject;
 
-	class ACPIField;
-	class ACPIBufferField;
 	class AMLDataObject
 	{
 		class VariableStorage
@@ -107,8 +82,8 @@ namespace AML
 		inline AMLDataObject(std::string* str) : type(stringType), storage(new VariableStorage(str)) {}
 		inline AMLDataObject(std::vector<byte>* buffer) : type(bufferType), storage(new VariableStorage(buffer)) {}
 		inline AMLDataObject(PackageObject* package) : type(packageType), storage(new VariableStorage(package)) {}
-		inline AMLDataObject(ACPIField* field) : type(integerFieldType), storage((VariableStorage*)field) {}
-		inline AMLDataObject(ACPIBufferField* field) : type(bufferSubFieldType), storage((VariableStorage*)field) {}
+		inline AMLDataObject(ACPI::ACPIField* field) : type(integerFieldType), storage((VariableStorage*)field) {}
+		inline AMLDataObject(ACPI::ACPIBufferField* field) : type(bufferSubFieldType), storage((VariableStorage*)field) {}
 		inline AMLDataObject(const AMLDataObject& other)
 		{
 			storage = other.storage;
@@ -135,11 +110,11 @@ namespace AML
 			if (needsStorage())
 				storage->inc_refCount();
 		}
-		ExpressionType getTrueType() const
+		inline ExpressionType getTrueType() const
 		{
 			return type;
 		}
-		ExpressionType getType() const 
+		inline ExpressionType getType() const 
 		{
 			switch (type)
 			{
@@ -204,9 +179,6 @@ namespace AML
 		}
 	}
 
-	bool LoadDefinitionBlock(ACPI::DefinitionBlockSDT* definitionBlockTable);
+	bool LoadDefinitionBlock(const ACPI::DefinitionBlockSDT* definitionBlockTable);
 	bool ExecuteMethod(const std::string& name, AMLDataObject& retVal, const std::vector<AMLDataObject>& args = std::vector<AMLDataObject>());
-	bool DisplayDefinitionBlock(ACPI::DefinitionBlockSDT* definitionBlockTable);
-
-	bool DevTmp();
 }

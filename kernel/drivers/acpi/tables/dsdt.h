@@ -3,8 +3,10 @@
 
 namespace ACPI
 {
-	void InitializeDSDT();
-	void DisplayDSDT();
+	namespace DSDT
+	{
+		void Initialize();
 
-	void DumpDSDT(const std::string16& destPath);
+		void Dump(const std::string16& destPath);
+	}
 }

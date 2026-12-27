@@ -1,6 +1,7 @@
 #include "grammar.h"
 
 using namespace std;
+using namespace ACPI;
 
 namespace AML
 {
@@ -117,8 +118,6 @@ namespace AML
 
 				AMLAssertPassthrough(ctx.addNamespaceObject(name, new ACPIName(ctx.returnValue)), DefName::Parse);
 
-				ctx.debug_info() << "Name (" << *name.readObject<string>() << ", [not implemented yet])\n";
-
 				return true;
 			}
 		}
@@ -144,20 +143,14 @@ namespace AML
 				AMLAssert(ctx.returnValue.getType() == stringType, unknownError, DefScope::Parse);
 				name = ctx.returnValue;
 
-				ACPI::ACPINamedObject* oldScope = ctx.currentScope;
+				ACPINamedObject* oldScope = ctx.currentScope;
 				ctx.currentScope = ctx.currentScope->get(*name.readObject<string>());
 				AMLAssert(ctx.currentScope != nullptr, inexistentNamespaceError, DefScope::Parse);
-
-				ctx.debug_info() << "Scope (" << *name.readObject<string>() << ") {\n";
-				ctx.indent();
 
 				// TermList
 				AMLAssertPassthrough(TermList::Parse(ctx), DefScope::Parse);
 
-				ctx.outdent();
-				ctx.debug_info() << "}\n";
 				ctx.popSubContext();
-
 				ctx.currentScope = oldScope;
 
 				return true;
@@ -276,8 +269,6 @@ namespace AML
 					break;
 				}
 
-				ctx.debug_info() << "OpRegion (" << *name.readObject<string>() << ", " << (uint)regionSpace << ", " << regionOffset << ", " << regionLen << ")\n";
-
 				return true;
 			}
 		}
@@ -319,17 +310,11 @@ namespace AML
 
 				AMLAssertPassthrough(ctx.addNamespaceObject(name, new ACPIMethod(ctx.currentDefinitionBlockTable, ctx.byteStream, ctx.length, flags.raw)), DefMethod::Parse);
 
-				ctx.debug_info() << "Method (" << *name.readObject<string>() << ", " << (uint)flags.raw << ") {\n";
-				ctx.indent();
-
 				// TermList
-				// skip for now...
-				ctx.debug_info() << ctx.length << " bytes...\n";
+				// skip as this is only a declaration of the function, not invocation
 				ctx.advanceStream(ctx.length);
 
 				ctx.popSubContext();
-				ctx.outdent();
-				ctx.debug_info() << "}\n";
 				return true;
 			}
 		}
@@ -357,9 +342,6 @@ namespace AML
 				AMLAssert(ctx.check(1), endOfStreamError, DefField::Parse);
 				flags.raw = ctx.pop<byte>();
 
-				ctx.debug_info() << "Field (" << *name.readObject<string>() << ", " << (uint)flags.raw << ") {\n";
-				ctx.indent();
-
 				// prepare metadata
 				if (flags.fields.lockRule == false)
 				{
@@ -375,8 +357,6 @@ namespace AML
 				// FieldList
 				AMLAssertPassthrough(FieldList::Parse(ctx), DefField::Parse);
 
-				ctx.outdent();
-				ctx.debug_info() << "}\n";
 				ctx.popSubContext();
 
 				// cleanup metadata
@@ -405,19 +385,13 @@ namespace AML
 
 				ACPIDevice* device = new ACPIDevice();
 				AMLAssertPassthrough(ctx.addNamespaceObject(name, device), DefDevice::Parse);
-				ACPI::ACPINamedObject* oldScope = ctx.currentScope;
+				ACPINamedObject* oldScope = ctx.currentScope;
 				ctx.currentScope = device;
-
-				ctx.debug_info() << "Device (" << *name.readObject<string>() << ") {\n";
-				ctx.indent();
 
 				// TermList
 				AMLAssertPassthrough(TermList::Parse(ctx), DefDevice::Parse);
 
-				ctx.outdent();
-				ctx.debug_info() << "}\n";
 				ctx.popSubContext();
-
 				ctx.currentScope = oldScope;
 
 				return true;
@@ -435,12 +409,6 @@ namespace AML
 				AMLAssertPassthrough(PkgLength::Parse(ctx), DefProcessor::Parse);
 				AMLAssert(ctx.returnValue.getType() == integerType, unknownError, DefProcessor::Parse);
 				ctx.limitSubcontext(ctx.returnValue.readInt64());
-
-				ctx.debug_info() << "Processor {\n";
-				ctx.indent();
-				ctx.debug_info() << "Skipping " << ctx.length << " bytes...\n";
-				ctx.outdent();
-				ctx.debug_info() << "}\n";
 
 				// NameString ProcID PblkAddr PblkLen TermList
 				// skip all other info
@@ -673,13 +641,13 @@ namespace AML
 				AMLDataObject name = ctx.returnValue;
 
 				// get object details
-				ACPI::ACPINamedObject* object = ctx.currentScope->get(*name.readObject<string>());
+				ACPINamedObject* object = ctx.currentScope->get(*name.readObject<string>());
 
 				AMLAssert(object != nullptr, inexistentNamespaceError, ExpressionOpcode::Parse);
 
 				switch (object->GetScopeType())
 				{
-				case ACPI::ACPINamedObject::methodType:
+				case ACPINamedObject::methodType:
 				{
 					// get method details
 					ACPIMethod *method = (ACPIMethod*)object;
@@ -698,8 +666,6 @@ namespace AML
 					// call logic
 					AMLContext subCtx(method, args);
 
-					string methodPath;
-					method->getFullPath(methodPath);
 					bool result = TermList::Parse(subCtx);
 
 					// string indentation = "";
@@ -727,13 +693,13 @@ namespace AML
 
 					return ctx.returnFromFunction(retVal);
 				}
-				case ACPI::ACPINamedObject::fieldType:
+				case ACPINamedObject::fieldType:
 				{
 					// this is a Field, return it so that it can be read/written
 					ACPIField* field = (ACPIField*)object;
 					return ctx.returnFromFunction(AMLDataObject(field));
 				}
-				case ACPI::ACPINamedObject::nameType:
+				case ACPINamedObject::nameType:
 				{
 					ACPIName* namedObj = (ACPIName*)object;
 					return ctx.returnFromFunction(namedObj->object);
@@ -1642,13 +1608,11 @@ namespace AML
 				// NameSeg
 				AMLAssertPassthrough(NameSeg::Parse(ctx), NamedField::Parse);
 				AMLAssert(ctx.returnValue.getType() == stringType, unknownError, NamedField::Parse);
-				ctx.debug_info() << "NamedField (" << *ctx.returnValue.readObject<string>() << ", ";
 				AMLDataObject name = ctx.returnValue;
 
 				// PkgLength
 				AMLAssertPassthrough(PkgLength::Parse(ctx), NamedField::Parse);
 				AMLAssert(ctx.returnValue.getType() == integerType, unknownError, NamedField::Parse);
-				ctx.debug_info(true) << ctx.returnValue.readInt64() << ")\n";
 
 				if (ctx.fieldListMetadata.operationRegion != nullptr)
 				{
@@ -1686,8 +1650,6 @@ namespace AML
 				{
 					ctx.fieldListMetadata.bitOffset += ctx.returnValue.readInt64();
 				}
-
-				ctx.debug_info() << "ReservedField (" << ctx.returnValue.readInt64() << ")\n";
 
 				return true;
 			}
@@ -1763,7 +1725,6 @@ namespace AML
 				AMLAssert(ctx.check(1), endOfStreamError, DefMutex::Parse);
 				syncFlags = ctx.pop<byte>();
 
-				ctx.debug_info() << "Mutex(" << *ctx.returnValue.readObject<string>() << ", " << syncFlags << "),\n";
 				return true;
 			}
 		}
@@ -1805,13 +1766,13 @@ namespace AML
 				AMLAssert(ctx.returnValue.getType() == stringType, unknownError, SimpleName::Parse);
 				AMLDataObject name = ctx.returnValue;
 
-				ACPI::ACPINamedObject* object = ctx.currentScope->get(*name.readObject<string>());
+				ACPINamedObject* object = ctx.currentScope->get(*name.readObject<string>());
 
 				AMLAssert(object != nullptr, inexistentNamespaceError, SimpleName::Parse);
 
 				switch (object->GetScopeType())
 				{
-				case ACPI::ACPINamedObject::bufferSubFieldType:
+				case ACPINamedObject::bufferSubFieldType:
 				{
 					ACPIBufferField* field = (ACPIBufferField*)object;
 					return ctx.returnFromFunction(AMLDataObject(field));

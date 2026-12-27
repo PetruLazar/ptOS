@@ -1,7 +1,5 @@
 #pragma once
-#include "types.h"
-#include "../acpi.h"
-#include <iostream.h>
+#include "../acpiinternal.h"
 
 #define STRINGIFY_HELPER(arg) #arg
 #define STRINGIFY(arg) STRINGIFY_HELPER(arg)
@@ -113,167 +111,33 @@
 
 namespace AML
 {
-	class ACPIDevice : public ACPI::ACPINamedObject
+	enum ErrorType
 	{
-	public:
-		ACPIDevice() : ACPINamedObject(deviceType) { }
+		// general errors
+		noError,
+		unhandledElementError,
+		endOfStreamError,
+		unexpectedExpressionTypeError,
 
-		virtual void DisplayContents(std::string& indentation) override
-		{
-			std::cout << indentation << "Device (" << GetSimpleName() << ") {\n";
-			indentation += "  ";
-			for (auto elem : children) elem->DisplayContents(indentation);
-			indentation.erase(indentation.length() - 2, 2);
-			std::cout << indentation << "}\n";
-		}
-	};
-	class ACPIName : public ACPI::ACPINamedObject
-	{
-	private:
-		virtual ACPINamedObject* getChild(const std::string& simpleName, ScopeType desiredType = anyType) override { return nullptr; }
-		virtual bool addChild(const std::string& simpleName, ACPINamedObject* obj)  override { return false; }
+		// format errors
+		invalidCharacterInNameSegError,
+		inconsistentBufferParametersError,
+		tooManyPackageInitializersError,
 
-	public:
-		AMLDataObject object;
+		// runtime errors
+		inexistentNamespaceError,
+		incorrectArgCountError,
+		nonRuntimeLocalUsageError,
+		nonRuntimeArgUsageError,
+		argOutOfRangeError,
+		indexOutOfRangeError,
+		noReturnStatementError,
 
-		ACPIName(const AMLDataObject &obj) : ACPINamedObject(nameType)
-		{
-			object.assign(obj);
-		}
+		// non-errors
+		breakLoopRetCode,
+		returnFromFunctionRetCode,
 
-		virtual void DisplayContents(std::string &indentation) override
-		{
-			std::cout << indentation << "Name (" << GetSimpleName() << ", " << object << ")\n";
-		}
-	};
-	class ACPIMethod : public ACPI::ACPINamedObject
-	{
-	public:
-		const ACPI::DefinitionBlockSDT* currentDefinitionBlockTable;
-		union Flags
-		{
-			byte raw;
-			struct
-			{
-				byte argCount : 3;
-				byte serialized : 1;
-				byte syncLevel : 4;
-			} fields;
-		} flags;
-		const byte* methodStart;
-		ull methodLen;
-
-		ACPIMethod(const ACPI::DefinitionBlockSDT* definitionBlockTable, const byte* methodStart, ull methodLen, byte flags) : currentDefinitionBlockTable(definitionBlockTable), methodStart(methodStart), methodLen(methodLen), ACPINamedObject(methodType)
-		{
-			this->flags.raw = flags;
-		}
-
-		virtual void DisplayContents(std::string &indentation) override
-		{
-			std::cout << indentation << "Method (" << GetSimpleName() << ", " << flags.fields.argCount << " args, " << (flags.fields.serialized ? "S" : "nS") << ", Sync " << flags.fields.syncLevel << "), { " << methodLen << " bytes... } at " << (void*)methodStart << " {\n";
-			indentation += "  ";
-			for (auto elem : children) elem->DisplayContents(indentation);
-			indentation.erase(indentation.length() - 2, 2);
-			std::cout << indentation << "}\n";
-		}
-	};
-	class ACPIOpRegion;
-	class ACPIField : public ACPI::ACPINamedObject
-	{
-	private:
-		virtual ACPINamedObject* getChild(const std::string& simpleName, ScopeType desiredType = anyType) override { return nullptr; }
-		virtual bool addChild(const std::string& simpleName, ACPINamedObject* obj)  override { return false; }
-
-	public:
-		enum AccessType : byte
-		{
-			anyAcc,
-			byteAcc,
-			wordAcc,
-			dwordAcc,
-			qwordAcc,
-			bufferAcc
-		};
-		enum UpdateRule : byte
-		{
-			preserve,
-			writeAsOnes,
-			writeAsZeroes
-		};
-
-		ACPIOpRegion* opRegion;
-		uint bitOffset;
-		byte bitLen;
-		union Flags {
-			byte raw;
-			struct
-			{
-				AccessType accessType : 4;
-				byte lockRule : 1; // 1 = lock
-				UpdateRule updateRule : 2;
-			} fields;
-		} flags;
-		bool isBuffer;
-
-		ACPIField(ACPIOpRegion* opRegion, uint bitOffset, byte bitLen, byte flags, bool isBuffer) : opRegion(opRegion), bitOffset(bitOffset), bitLen(bitLen), isBuffer(isBuffer), ACPINamedObject(fieldType)
-		{
-			this->flags.raw = flags;
-		}
-
-		virtual void DisplayContents(std::string &indentation) override;
-	};
-	class ACPIBufferField : public ACPI::ACPINamedObject
-	{
-	private:
-		virtual ACPINamedObject* getChild(const std::string& simpleName, ScopeType desiredType = anyType) override { return nullptr; }
-		virtual bool addChild(const std::string& simpleName, ACPINamedObject* obj)  override { return false; }
-
-	public:
-		AMLDataObject buffer;
-		uint bitOffset;
-		uint bitLen;
-
-		ACPIBufferField(const AMLDataObject& buffer, uint bitOffset, uint bitLen) : buffer(buffer), bitOffset(bitOffset), bitLen(bitLen), ACPINamedObject(bufferSubFieldType) {}
-
-		virtual void DisplayContents(std::string & indentation) override
-		{
-			std::cout << indentation << "BufferField (" << GetSimpleName() << ", " << bitLen / 8 << " bytes at Idx " << bitOffset / 8 << ")\n";
-		}
-
-		void access(bool write, int64_t &val);
-	};
-	class ACPIOpRegion : public ACPI::ACPINamedObject
-	{
-	private:
-		virtual ACPINamedObject* getChild(const std::string& simpleName, ScopeType desiredType = anyType) override { return nullptr; }
-		virtual bool addChild(const std::string& simpleName, ACPINamedObject* obj)  override { return false; }
-
-	public:
-		enum RegionSpace : byte
-		{
-			SystemMemory,
-			SystemIO,
-			PCI_Config,
-			EmbeddedControl,
-			SMBus,
-			SystemCMOS,
-			PciBarTarget,
-			IPMI,
-			GeneralPurposeIO,
-			GenericSerialBus,
-			PCC
-		} regionSpace;
-		ull regionOffset;
-		ull regionLen;
-
-		ACPIOpRegion(RegionSpace regionSpace, ull regionOffset, ull regionLen) : regionSpace(regionSpace), regionOffset(regionOffset), regionLen(regionLen), ACPINamedObject(opRegionType) { }
-
-		virtual void DisplayContents(std::string &indentation) override
-		{
-			std::cout << indentation << "OpRegion (" << GetSimpleName() << ", space " << regionSpace << ", at 0x" << std::ostream::base::hex << regionOffset << std::ostream::base::dec << ", " << regionLen << " bytes)\n";
-		}
-
-		void access(ull bitOffset, uint bitLen, ACPIField::AccessType accessType, ACPIField::UpdateRule updateRule, bool write, int64_t &val);
+		unknownError
 	};
 
 	class AMLContext
@@ -291,19 +155,15 @@ namespace AML
 			this->length = definitionBlockTable->GetDefinitionBlockLen();
 			this->runtime = false;
 
-			if (display) output_stream = &std::cout;
-			else output_stream = &std::nullout;
-
 			this->currentScope = ACPI::GetRootNamespace();
 		}
-		AMLContext(ACPIMethod* method, const std::vector<AMLDataObject> &args)
+		AMLContext(ACPI::ACPIMethod* method, const std::vector<AMLDataObject> &args)
 		{
 			currentDefinitionBlockTable = method->currentDefinitionBlockTable;
 			byteStream = method->methodStart;
 			length = method->methodLen;
 			runtime = true;
 
-			output_stream = &std::nullout;
 			currentScope = method;
 
 			if (method->flags.fields.argCount != args.getSize())
@@ -362,9 +222,9 @@ namespace AML
 		// context metadata
 		struct
 		{
-			ACPIOpRegion* operationRegion;
+			ACPI::ACPIOpRegion* operationRegion;
 			uint bitOffset;
-			ACPIField::Flags flags;
+			ACPI::ACPIField::Flags flags;
 		} fieldListMetadata;
 
 		// sub-context handling
@@ -482,12 +342,5 @@ namespace AML
 			returnValue = retVal;
 			return true;
 		}
-
-		// debug ctx info
-		std::ostream* output_stream;
-		std::string tabulation = "";
-		void indent() { tabulation += "  "; }
-		void outdent() { if (tabulation.length() >= 2) tabulation.resize(tabulation.length() - 2); }
-		std::ostream& debug_info(bool skipIndentation = false) { return skipIndentation ? *output_stream : *output_stream << tabulation; }
 	};
 }

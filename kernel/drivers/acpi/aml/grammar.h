@@ -1,5 +1,5 @@
 #pragma once
-#include "amlcommon.h"
+#include "amlinternal.h"
 
 namespace AML
 {

@@ -2,6 +2,9 @@
 
 namespace ACPI
 {
-	void InitializeMADT();
-	void DisplayMADT();
+	namespace MADT
+	{
+		void Initialize();
+		void Display();
+	}
 }

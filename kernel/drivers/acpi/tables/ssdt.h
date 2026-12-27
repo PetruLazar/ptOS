@@ -3,7 +3,10 @@
 
 namespace ACPI
 {
-	void InitializeSSDT();
-
-	void DumpSSDT(const std::string16& destPath);
+	namespace SSDT
+	{
+		void Initialize();
+	
+		void Dump(const std::string16& destPath);
+	}
 }

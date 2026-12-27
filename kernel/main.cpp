@@ -455,21 +455,16 @@ void terminal()
 					for (char c : cmd)
 						destPath += c;
 					cout << "Dumping to " << destPath << '\n';
-					ACPI::DumpDSDT(destPath);
-					ACPI::DumpSSDT(destPath);
-				}
-				else if (subCmd == "dsdt")
-				{
-					ACPI::DisplayDSDT();
+					ACPI::DSDT::Dump(destPath);
+					ACPI::SSDT::Dump(destPath);
 				}
 				else if (subCmd == "madt")
 				{
-					ACPI::DisplayMADT();
+					ACPI::MADT::Display();
 				}
 				else if (subCmd == "namespace")
 				{
-					string indentation = "";
-					ACPI::GetRootNamespace()->DisplayContents(indentation);
+					ACPI::DisplayRootNamespace();
 				}
 				else if (subCmd == "call")
 				{
@@ -489,7 +484,7 @@ void terminal()
 		{
 			// currently working on: ACPI
 
-			AML::DevTmp();
+			ACPI::DevTmp();
 		}
 		else if (subCmd == "test")
 		{
