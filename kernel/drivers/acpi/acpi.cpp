@@ -666,190 +666,128 @@ namespace ACPI
 		GetRootNamespace()->DisplayContents(indentation);
 	}
 
-	void DevTmp()
+	bool ValidateResourceChecksum(ResourceBuffer& rsrc)
+	{
+		ResourceExtractor extractor(rsrc);
+
+		while (extractor.Get<AnyResource>())
+		{
+			// do nothing, just traverse
+		}
+
+		if (!extractor.fin_success()) return false; // ResourceBuffer is malformed
+
+		byte checksum = extractor.Get<EndTagResource>()->checksum;
+
+		if (checksum == 0) return true; // no checksum
+
+		for (ull i = rsrc.getSize() - 2; i != (ull)-1; i--)
+			checksum += rsrc[i];
+
+		return checksum == 0;
+	}
+
+	bool EvaluateResource(ACPINamedObject* name, AML::AMLDataObject& retVal, AML::ExpressionType expectedType)
+	{
+		if (name == nullptr) return false;
+
+		switch (name->GetScopeType())
+		{
+		case ACPINamedObject::methodType:
+		{
+			ACPIMethod* obj = (ACPIMethod*)name;
+			if (AML::ExecuteMethod(obj, retVal) == false) return false;
+			return retVal.getType() == expectedType;
+		}
+		case ACPINamedObject::nameType:
+		{
+			ACPIName* obj = (ACPIName*)name;
+			retVal.assign(obj->object);
+			return retVal.getType() == expectedType;
+		}
+		}
+
+		return false;
+	}
+	inline bool EvaluateResource(const string& name, AML::AMLDataObject& retVal, AML::ExpressionType expectedType)
+	{
+		return EvaluateResource(GetRootNamespace()->get(name), retVal, expectedType);
+	}
+
+	bool GetPCIRoutingTable(PCIInterruptTable& routTable)
 	{
 		AML::AMLDataObject prt;
-		if (AML::ExecuteMethod("_SB_PCI0_PRT", prt) == false)
+		if (AML::ExecuteMethod("_SB_PCI0_PRT", prt) == false || prt.getType() != AML::packageType)
+			return false;
+
+		AML::PackageObject& package = *prt.readObject<AML::PackageObject>();
+		for (auto& prtEntry : package)
 		{
-			cout << "Could not obtain PCI routing table.\n";
-			return;
-		}
+			if (prtEntry.getType() != AML::packageType)
+				return false;
 
-		bool valid = true;
-		vector<string*> irq_allocators;
-
-		if (prt.getType() == AML::packageType)
-		{
-			auto& pkg = *prt.readObject<AML::PackageObject>();
-
-			for (auto& prtEntry : pkg)
+			AML::PackageObject& entryPackage = *prtEntry.readObject<AML::PackageObject>();
+			if (entryPackage.getSize() != 4 ||
+				entryPackage[0].getType() != AML::integerType || ((entryPackage[0].readInt64() & 0xffff) != 0xffff) ||
+				entryPackage[1].getType() != AML::integerType || (ull)entryPackage[1].readInt64() > PCIInterruptTableEntry::INTD ||
+				(entryPackage[2].getType() != AML::integerType && entryPackage[2].getType() != AML::stringType) ||
+				(entryPackage[2].getType() == AML::integerType && entryPackage[2].readInt64() != 0) ||
+				entryPackage[3].getType() != AML::integerType
+			)
 			{
-				if (prtEntry.getType() == AML::packageType)
-				{
-					auto& entry = *prtEntry.readObject<AML::PackageObject>();
-
-					if (entry.getSize() == 4 &&
-						entry[0].getType() == AML::integerType &&
-						entry[1].getType() == AML::integerType &&
-						(entry[2].getType() == AML::stringType || entry[2].getType() == AML::integerType) &&
-						entry[3].getType() == AML::integerType)
-					{
-						// vaid entry
-
-						// collect strings if one is present
-						
-						if (entry[2].getType() == AML::stringType)
-						{
-							//irq_allocators.push_back((string*)entry[2].valuePtr);
-						}
-					}
-					else
-					{
-						cout << "Incorrect information in a PRT entry.\n";
-						valid = false;
-					}
-				}
-				else
-				{
-					cout << "Incorrect type of PRT entry.\n";
-					valid = false;
-				}
-			}
-		}
-		else
-		{
-			cout << "Incorrect type of PCI routing table.\n";
-			valid = false;
-		}
-
-		AML::AMLDataObject LNKA_CRS;
-		AML::AMLDataObject LNKB_CRS;
-		AML::AMLDataObject LNKC_CRS;
-		AML::AMLDataObject LNKD_CRS;
-		AML::AMLDataObject LNKS_CRS;
-		if (valid)
-		{
-			// LNKA
-			// LNKB
-			// LNKC
-			// LNKD
-			// LNKS
-
-			if (AML::ExecuteMethod("_SB_LNKA_CRS", LNKA_CRS) == false)
-			{
-				cout << "Could not execute LNKA._CRS\n";
-				valid = false;
-			}
-			else
-			{
-				valid = (LNKA_CRS.getType() == AML::bufferType);
-			}
-
-			if (AML::ExecuteMethod("_SB_LNKB_CRS", LNKB_CRS) == false)
-			{
-				cout << "Could not execute LNKB._CRS\n";
-				valid = false;
-			}
-			else
-			{
-				valid = (LNKB_CRS.getType() == AML::bufferType);
-			}
-
-			if (AML::ExecuteMethod("_SB_LNKC_CRS", LNKC_CRS) == false)
-			{
-				cout << "Could not execute LNKC._CRS\n";
-				valid = false;
-			}
-			else
-			{
-				valid = (LNKC_CRS.getType() == AML::bufferType);
-			}
-
-			if (AML::ExecuteMethod("_SB_LNKD_CRS", LNKD_CRS) == false)
-			{
-				cout << "Could not execute LNKD._CRS\n";
-				valid = false;
-			}
-			else
-			{
-				valid = (LNKD_CRS.getType() == AML::bufferType);
-			}
-
-			if (AML::ExecuteMethod("_SB_LNKS_CRS", LNKS_CRS) == false)
-			{
-				cout << "Could not execute LNKS._CRS\n";
-				valid = false;
-			}
-			else
-			{
-				valid = (LNKS_CRS.getType() == AML::bufferType);
+				return false;
 			}
 		}
 
-		if (valid)
-		{
-			vector<byte>
-				&a = *LNKA_CRS.readObject<vector<byte>>(),
-				&b = *LNKB_CRS.readObject<vector<byte>>(),
-				&c = *LNKC_CRS.readObject<vector<byte>>(),
-				&d = *LNKD_CRS.readObject<vector<byte>>(),
-				&s = *LNKS_CRS.readObject<vector<byte>>();
+		ACPIMethod* prtMethod = (ACPIMethod*)GetRootNamespace()->get("_SB_PCI0_PRT", ACPINamedObject::methodType);
+		if (prtMethod == nullptr) return false;
 
-			cout << ostream::base::hex << "LNKA._CRS returned {";
-			for (byte v : a) cout << " 0x" << v;
-			cout << " }\nLNKB._CRS returned {";
-			for (byte v : b) cout << " 0x" << v;
-			cout << " }\nLNKC._CRS returned {";
-			for (byte v : c) cout << " 0x" << v;
-			cout << " }\nLNKD._CRS returned {";
-			for (byte v : d) cout << " 0x" << v;
-			cout << " }\nLNKS._CRS returned {";
-			for (byte v : s) cout << " 0x" << v;
-			cout << " }\n" << ostream::base::dec;
+		routTable.resize(package.getSize());
+		for (ull i = 0; i < package.getSize(); i++)
+		{
+			auto& entry = routTable[i];
+			auto& prtEntry = *package[i].readObject<AML::PackageObject>();
+			entry.device = prtEntry[0].readInt64() >> 16;
+			entry.pin = (PCIInterruptTableEntry::PCIInterruptPin)prtEntry[1].readInt64();
+			entry.interruptLinkDevice = nullptr;
+			entry.sourceIdx = prtEntry[3].readInt64();
+
+			if (prtEntry[2].getType() == AML::stringType)
+			{
+				entry.interruptLinkDevice = prtMethod->get(*prtEntry[2].readObject<string>(), ACPINamedObject::deviceType);
+
+				if (entry.interruptLinkDevice == nullptr) return false;
+			}
 		}
 
-		ACPIName *LNKA_PRS = (ACPIName*)GetRootNamespace()->get("_SB_LNKA_PRS", ACPINamedObject::nameType);
-		ACPIName *LNKB_PRS = (ACPIName*)GetRootNamespace()->get("_SB_LNKA_PRS", ACPINamedObject::nameType);
-		ACPIName *LNKC_PRS = (ACPIName*)GetRootNamespace()->get("_SB_LNKA_PRS", ACPINamedObject::nameType);
-		ACPIName *LNKD_PRS = (ACPIName*)GetRootNamespace()->get("_SB_LNKA_PRS", ACPINamedObject::nameType);
-		ACPIName *LNKS_PRS = (ACPIName*)GetRootNamespace()->get("_SB_LNKA_PRS", ACPINamedObject::nameType);
+		return true;
+	}
 
-		if (
-			LNKA_PRS == nullptr ||
-			LNKB_PRS == nullptr ||
-			LNKC_PRS == nullptr ||
-			LNKD_PRS == nullptr ||
-			LNKS_PRS == nullptr ||
-			LNKA_PRS->object.getType() != AML::bufferType ||
-			LNKB_PRS->object.getType() != AML::bufferType ||
-			LNKC_PRS->object.getType() != AML::bufferType ||
-			LNKD_PRS->object.getType() != AML::bufferType ||
-			LNKS_PRS->object.getType() != AML::bufferType 
-		)
-		{
-			valid = false;
-		}
+	bool PCIInterruptLinkDevice_GetPossibleSettings(void* PCIlinkDevice, ResourceBuffer& res)
+	{
+		if (PCIlinkDevice == nullptr) return false;
 
-		if (valid)
-		{
-			vector<byte>
-				&a = *LNKA_PRS->object.readObject<vector<byte>>(),
-				&b = *LNKB_PRS->object.readObject<vector<byte>>(),
-				&c = *LNKC_PRS->object.readObject<vector<byte>>(),
-				&d = *LNKD_PRS->object.readObject<vector<byte>>(),
-				&s = *LNKS_PRS->object.readObject<vector<byte>>();
+		AML::AMLDataObject retVal;
+		if (EvaluateResource(((ACPIDevice*)PCIlinkDevice)->get("_PRS"), retVal, AML::bufferType) == false)
+			return false;
 
-			cout << ostream::base::hex << "LNKA_PRS object is {";
-			for (byte v : a) cout << " 0x" << v;
-			cout << " }\nLNKB_PRS object is {";
-			for (byte v : b) cout << " 0x" << v;
-			cout << " }\nLNKC_PRS object is {";
-			for (byte v : c) cout << " 0x" << v;
-			cout << " }\nLNKD_PRS object is {";
-			for (byte v : d) cout << " 0x" << v;
-			cout << " }\nLNKS_PRS object is {";
-			for (byte v : s) cout << " 0x" << v;
-			cout << " }\n" << ostream::base::dec;
-		}
+		res = *retVal.readObject<vector<byte>>();
+		return ValidateResourceChecksum(res);
+	}
+	bool PCIInterruptLinkDevice_GetCurrentSettings(void* PCIlinkDevice, ResourceBuffer& res)
+	{
+		if (PCIlinkDevice == nullptr) return false;
+
+		AML::AMLDataObject retVal;
+		if (EvaluateResource(((ACPIDevice*)PCIlinkDevice)->get("_CRS"), retVal, AML::bufferType) == false)
+			return false;
+			
+		res = *retVal.readObject<vector<byte>>();
+		return ValidateResourceChecksum(res);
+	}
+
+	void DevTmp()
+	{
+		
 	}
 }

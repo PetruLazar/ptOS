@@ -10,6 +10,8 @@ using namespace std;
 
 namespace PCI
 {
+	byte interruptMap[0x20][4];
+
 	void classSubclassProgIF_toString(byte classCode, byte subclass, byte progIF, const char *strings[3])
 	{
 		switch (classCode)
@@ -873,6 +875,106 @@ namespace PCI
 			strings[2] = "Unknown";
 		}
 	}
+	void interruptPin_toString(byte intPin, const char* &str)
+	{
+		switch (intPin)
+		{
+		case 0:
+			str = "None";
+			break;
+		case 1:
+			str = "INTA#";
+			break;
+		case 2:
+			str = "INTB#";
+			break;
+		case 3:
+			str = "INTC#";
+			break;
+		case 4:
+			str = "INTD#";
+			break;
+		default:
+			str = "Invalid";
+		}
+	}
+
+	void Initialize()
+	{
+		// get PCI routing table
+		vector<ACPI::PCIInterruptTableEntry> routingTable;
+		if (!ACPI::GetPCIRoutingTable(routingTable))
+			return;
+
+		// cache all interrupt link devices and their current resources
+		vector<void*> linkDevices;
+		for (auto& entry : routingTable)
+		{
+			void* linkDevice = entry.interruptLinkDevice;
+			bool found = false;
+			for (void* dev : linkDevices)
+			{
+				if (dev == linkDevice)
+				{
+					found = true;
+					break;
+				}
+			}
+
+			if (!found) linkDevices.push_back(linkDevice);
+		}
+
+		ull deviceCount = linkDevices.getSize();
+		vector<vector<byte>> deviceResources(deviceCount);
+		deviceResources.resize(deviceCount);
+		for (ull i = 0; i < deviceCount; i++)
+		{
+			ACPI::ResourceBuffer buffer;
+			if (ACPI::PCIInterruptLinkDevice_GetCurrentSettings(linkDevices[i], buffer))
+				return;
+			ACPI::ResourceExtractor ext(buffer);
+			ACPI::InterruptResource* intPtr;
+			while (intPtr = ext.Get<ACPI::InterruptResource>())
+			{
+				if (intPtr->intCount == 1)
+					deviceResources[i].push_back(intPtr->INT(0));
+			}
+
+			if (!ext.fin_success())
+			{
+				// error detected
+				deviceResources[i].resize(1);
+				deviceResources[i][0] = 0;
+			}
+		}
+
+		for (auto& entry : routingTable)
+		{
+			if (entry.interruptLinkDevice == nullptr)
+			{
+				interruptMap[entry.device][(byte)entry.pin] = entry.sourceIdx;
+				continue;
+			}
+
+			vector<byte> *resources;
+			for (ull i = 0; i < linkDevices.getSize(); i++)
+			{
+				if (linkDevices[i] == entry.interruptLinkDevice)
+				{
+					resources = &deviceResources[i];
+					break;
+				}
+			}
+
+			interruptMap[entry.device][(byte)entry.pin] = resources->at(
+				entry.sourceIdx < resources->getSize() ? entry.sourceIdx : resources->getSize() - 1
+			);
+		}
+	}
+	void CleanUp()
+	{
+		// nothing to clean up yet
+	}
 
 	void InitializeDevices()
 	{
@@ -921,6 +1023,7 @@ namespace PCI
 	{
 		bool first = true;
 		for (word busNr = 0; busNr < 0x100; busNr++)
+		{
 			for (byte deviceNr = 0; deviceNr < 0x20; deviceNr++)
 			{
 				if (!deviceExists(busNr, deviceNr, 0))
@@ -929,6 +1032,7 @@ namespace PCI
 				byte funcLim = headerType & 0x80 ? 8 : 1;
 				headerType &= 0x7f;
 				for (byte funcNr = 0; funcNr < funcLim; funcNr++)
+				{
 					if (deviceExists(busNr, deviceNr, funcNr))
 					{
 						PCIDevice device;
@@ -937,27 +1041,43 @@ namespace PCI
 
 						// display device...
 						const char *strings[3];
+						const char *intPin;
 						classSubclassProgIF_toString(device.header.classCode, device.header.subclass, device.header.progIF, strings);
+						interruptPin_toString(device.header.interruptPin, intPin);
 						if (first)
 							first = false;
 						else
 							System::pause(false);
 						cout << "Device found on bus " << busNr << ", device " << deviceNr << ", function " << funcNr
 							 << ostream::base::hex
-							 << " (" << device.header.vendorId << ':' << device.header.deviceId
-							 << "):\n    Header type: 0x" << headerType
-							 << "\n    Class code: " << strings[0] << " (0x" << device.header.classCode << "),\n"
-							 << "    Subclass: " << strings[1] << " (0x" << device.header.subclass << "),\n"
-							 << "    ProgIF: " << strings[2] << " (0x" << device.header.progIF << ostream::base::dec << ")\n";
+							 << " (" << device.header.vendorId << ':' << device.header.deviceId << "):\n"
+								"    Header type: 0x" << headerType << "\n"
+								"    Class code: " << strings[0] << " (0x" << device.header.classCode << "),\n"
+								"    Subclass: " << strings[1] << " (0x" << device.header.subclass << "),\n"
+								"    ProgIF: " << strings[2] << " (0x" << device.header.progIF << "),\n"
+								"    Int. Pin: " << intPin << " (0x" << device.header.interruptPin << "), mapped to 0x" << (device.header.interruptPin == 0 ? 0 : interruptMap[deviceNr][device.header.interruptPin - 1]) << "\n"
+								"    Int. line: 0x" << device.header.interruptLine << ostream::base::dec << '\n';
 
 						/*while (!Keyboard::getChar())
 							;*/
 					}
+				}
 			}
+		}
 	}
 
-	void TestInterruptRoutingTable()
+	void DevTmp()
 	{
+		// dev 3, INTA#
+		// dev 4, INTA#
+		// dev 5, INTA#
 
+		for (int dev = 3; dev < 5; dev++)
+		{
+			for (int pin = 0; pin < 4; pin++)
+			{
+				cout << "interruptMap[" << dev << "][" << pin << "] = " << interruptMap[dev][pin] << '\n';
+			}
+		}
 	}
 }

@@ -85,6 +85,7 @@ namespace PCI
 	};
 
 	void Initialize();
+	void CleanUp();
 	// inline void setConfigReg(byte busNr, byte deviceNr, byte funcNr, byte regOffset, uint val)
 
 	inline word getVendorId(byte busNr, byte deviceNr, byte funcNr)
@@ -172,5 +173,5 @@ namespace PCI
 	void InitializeDevices();
 	void EnumerateDevices();
 
-	void TestInterruptRoutingTable();
+	void DevTmp();
 };

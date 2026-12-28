@@ -91,6 +91,8 @@ extern void main(KernelInfo &info)
 	VERBOSE_LOG("Enabling interrupts...\n");
 	enableInterrupts();
 
+	VERBOSE_LOG("Initializing PCI driver...\n");
+	PCI::Initialize();
 	VERBOSE_LOG("Initializing Disk driver...\n");
 	Disk::Initialize();
 	VERBOSE_LOG("Initializing Filesystem driver...\n");
@@ -105,6 +107,7 @@ extern void main(KernelInfo &info)
 
 	Filesystem::CleanUp();
 	Disk::CleanUp();
+	PCI::CleanUp();
 	Keyboard::CleanUp();
 	Scheduler::CleanUp();
 	IRQ::CleanUp();
@@ -466,10 +469,6 @@ void terminal()
 				{
 					ACPI::DisplayRootNamespace();
 				}
-				else if (subCmd == "call")
-				{
-					PCI::TestInterruptRoutingTable();
-				}
 				else
 				{
 					cout << "Invalid ACPI sub-command.\n";
@@ -484,7 +483,7 @@ void terminal()
 		{
 			// currently working on: ACPI
 
-			ACPI::DevTmp();
+			PCI::DevTmp();
 		}
 		else if (subCmd == "test")
 		{

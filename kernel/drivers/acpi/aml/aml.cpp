@@ -245,8 +245,10 @@ namespace AML
 	}
 	bool ExecuteMethod(const string& name, AMLDataObject& retVal, const vector<AMLDataObject>& args)
 	{
-		ACPI::ACPIMethod *method = (ACPI::ACPIMethod*)ACPI::GetRootNamespace()->get(name, ACPI::ACPINamedObject::methodType);
-
+		return ExecuteMethod((ACPI::ACPIMethod*)ACPI::GetRootNamespace()->get(name, ACPI::ACPINamedObject::methodType), retVal, args);
+	}
+	bool ExecuteMethod(ACPI::ACPIMethod* method, AMLDataObject& retVal, const std::vector<AMLDataObject>& args)
+	{
 		if (method == nullptr)
 		{
 			cout << "Method not found.\n";
@@ -285,6 +287,12 @@ namespace AML
 			result = true;
 			ctx.lastError = noError;
 			ctx.stackTrace = "\n";
+			
+			retVal.assign(ctx.returnValue); // apply return value
+		}
+		else if (result == true)
+		{
+			retVal = AMLDataObject(); // nothing returned
 		}
 
 		if (result == false)
@@ -292,11 +300,6 @@ namespace AML
 			// there was an error in the function execution
 			cout << ctx.lastErrorAsString() << " in method " << (void*)method->methodStart << ctx.stackTrace << "executing:\n";
 			DisplayMemoryBlock(ctx.byteStream, 32);
-		}
-		else
-		{
-			// no error
-			retVal.assign(ctx.returnValue);
 		}
 
 		cout << "Method execution lasted " << end - start << "ms.\n";

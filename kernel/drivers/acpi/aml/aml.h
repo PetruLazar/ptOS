@@ -4,13 +4,14 @@
 namespace ACPI
 {
 	class ACPIField;
+	class ACPIMethod;
 	class ACPIBufferField;
 	class DefinitionBlockSDT;
 }
 
 namespace AML
 {
-	enum ExpressionType
+	enum ExpressionType : byte
 	{
 		// no storage
 		voidType,
@@ -180,5 +181,6 @@ namespace AML
 	}
 
 	bool LoadDefinitionBlock(const ACPI::DefinitionBlockSDT* definitionBlockTable);
+	bool ExecuteMethod(ACPI::ACPIMethod* method, AMLDataObject& retVal, const std::vector<AMLDataObject>& args = std::vector<AMLDataObject>());
 	bool ExecuteMethod(const std::string& name, AMLDataObject& retVal, const std::vector<AMLDataObject>& args = std::vector<AMLDataObject>());
 }
