@@ -73,14 +73,25 @@ global irq_13
 global irq_14
 global irq_15
 
-global irq_40
-global irq_41
-global irq_42
-global irq_43
-global irq_44
-global irq_45
-global irq_46
-global irq_4f
+global irq_80
+global irq_81
+global irq_82
+global irq_83
+global irq_84
+global irq_85
+global irq_86
+global irq_87
+global irq_88
+global irq_89
+global irq_8a
+global irq_8b
+global irq_8c
+global irq_8d
+global irq_8e
+global irq_8f
+
+global irq_fe
+global irq_ff
 
 global getRSP
 global getRBP
@@ -388,46 +399,95 @@ jmp irq_common
 
 
 
-irq_40:
+irq_80:
 cli
 mov byte [interruptNr], 0
 jmp irq_apic_common
 
-irq_41:
+irq_81:
 cli
 mov byte [interruptNr], 1
 jmp irq_apic_common
 
-irq_42:
+irq_82:
 cli
 mov byte [interruptNr], 2
 jmp irq_apic_common
 
-irq_43:
+irq_83:
 cli
 mov byte [interruptNr], 3
 jmp irq_apic_common
 
-irq_44:
+irq_84:
 cli
 mov byte [interruptNr], 4
 jmp irq_apic_common
 
-irq_45:
+irq_85:
 cli
 mov byte [interruptNr], 5
 jmp irq_apic_common
 
-irq_46:
+irq_86:
 cli
 mov byte [interruptNr], 6
 jmp irq_apic_common
 
-irq_4f:
+irq_87:
+cli
+mov byte [interruptNr], 7
+jmp irq_apic_common
+
+irq_88:
+cli
+mov byte [interruptNr], 8
+jmp irq_apic_common
+
+irq_89:
+cli
+mov byte [interruptNr], 9
+jmp irq_apic_common
+
+irq_8a:
+cli
+mov byte [interruptNr], 10
+jmp irq_apic_common
+
+irq_8b:
+cli
+mov byte [interruptNr], 11
+jmp irq_apic_common
+
+irq_8c:
+cli
+mov byte [interruptNr], 12
+jmp irq_apic_common
+
+irq_8d:
+cli
+mov byte [interruptNr], 13
+jmp irq_apic_common
+
+irq_8e:
+cli
+mov byte [interruptNr], 14
+jmp irq_apic_common
+
+irq_8f:
 cli
 mov byte [interruptNr], 15
 jmp irq_apic_common
 
+irq_fe:
+cli
+mov byte [interruptNr], 254
+jmp irq_apic_common
+
+irq_ff:
+cli
+mov byte [interruptNr], 255
+jmp irq_apic_common
 
 
 disableInterrupts:

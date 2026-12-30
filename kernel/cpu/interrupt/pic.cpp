@@ -46,7 +46,8 @@ namespace PIC
 	}
 	void Disable()
 	{
-		
+		outb(pic1data, 0xff);
+		outb(pic2data, 0xff);
 	}
 
 	constexpr byte readIRRcmd = 0x0a,

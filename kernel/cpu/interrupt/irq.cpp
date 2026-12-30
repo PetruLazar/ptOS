@@ -12,7 +12,8 @@ using namespace std;
 
 namespace IRQ
 {
-	constexpr int irqOffset = 0x20;
+	constexpr int pic_irqOffset = 0x20;
+	constexpr int ioapic_irqoffset = 0x80;
 
 	vector<IrqHandler> *irqHandlers;
 
@@ -20,12 +21,12 @@ namespace IRQ
 	{
 		// init pic
 		VERBOSE_LOG("Initializing PIC...\n");
-		PIC::Initialize(irqOffset);
+		PIC::Initialize(pic_irqOffset);
 		if (APIC::DetectPresence())
 		{
-			VERBOSE_LOG("Initializing APIC...\n");
-			APIC::Initialize();
-			PIC::Disable(); // does nothing yet
+			VERBOSE_LOG("Switching from APIC to PIC...\n");
+			PIC::Disable();
+			APIC::Initialize(ioapic_irqoffset);
 		}
 		else
 		{
@@ -39,6 +40,8 @@ namespace IRQ
 	}
 	void CleanUp()
 	{
+		APIC::CleanUp();
+
 		delete[] irqHandlers;
 	}
 
@@ -58,7 +61,18 @@ namespace IRQ
 	}
 	extern "C" void irqApicHandler(registers_t &regs, qword irq_no)
 	{
-		isrcout << "APIC INT " << irq_no << '\n';
+		if (irq_no != 1 &&
+			irq_no != 2 &&
+			irq_no != 11)
+			isrcout << "APIC INT " << irq_no << '\n';
+
+		if (irq_no == 2)
+			irq_no = 0;
+
+		for (auto handler : irqHandlers[irq_no])
+			handler(regs);
+
+		APIC::EndOfInterrupt();
 	}
 
 	void registerIrqHandler(byte irq_no, IrqHandler handler)

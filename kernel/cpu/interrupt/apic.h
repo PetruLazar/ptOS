@@ -1,5 +1,6 @@
 #pragma once
 #include "../cpuid.h"
+#include "ioapic.h"
 
 namespace APIC
 {
@@ -10,5 +11,8 @@ namespace APIC
 		return (edx >> 9) & 0x1;
 	}
 
-	void Initialize();
+	void Initialize(byte irqOffset);
+	void CleanUp();
+
+	void EndOfInterrupt();
 }

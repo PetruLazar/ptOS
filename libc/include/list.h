@@ -21,7 +21,8 @@ namespace std
 		inline list() : first(nullptr), last(nullptr) {}
 		inline ~list()
 		{
-			throw error
+			while (first != nullptr)
+				pop_front();
 		}
 
 		inline void push_front(const T& val)

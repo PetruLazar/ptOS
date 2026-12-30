@@ -65,15 +65,27 @@ namespace IDT
 		// syscall interrupt
 		extern "C" void isr_30();
 
-		// local APIC interrupts
-		extern "C" void irq_40();
-		extern "C" void irq_41();
-		extern "C" void irq_42();
-		extern "C" void irq_43();
-		extern "C" void irq_44();
-		extern "C" void irq_45();
-		extern "C" void irq_46();
-		extern "C" void irq_4f();
+		// APIC irq interrupts
+
+		extern "C" void irq_80();
+		extern "C" void irq_81();
+		extern "C" void irq_82();
+		extern "C" void irq_83();
+		extern "C" void irq_84();
+		extern "C" void irq_85();
+		extern "C" void irq_86();
+		extern "C" void irq_87();
+		extern "C" void irq_88();
+		extern "C" void irq_89();
+		extern "C" void irq_8a();
+		extern "C" void irq_8b();
+		extern "C" void irq_8c();
+		extern "C" void irq_8d();
+		extern "C" void irq_8e();
+		extern "C" void irq_8f();
+
+		extern "C" void irq_fe();
+		extern "C" void irq_ff();
 	}
 
 	extern "C" void loadidt(void *);
@@ -217,15 +229,26 @@ namespace IDT
 			// os callback
 			gates[0x30].setInterruptGate(IntEntryPoints::isr_30, syscallIST, 3);
 
-			// local APIC
-			gates[0x40].setInterruptGate(IntEntryPoints::irq_40, irqIST, 0);
-			gates[0x41].setInterruptGate(IntEntryPoints::irq_41, irqIST, 0);
-			gates[0x42].setInterruptGate(IntEntryPoints::irq_42, irqIST, 0);
-			gates[0x43].setInterruptGate(IntEntryPoints::irq_43, irqIST, 0);
-			gates[0x44].setInterruptGate(IntEntryPoints::irq_44, irqIST, 0);
-			gates[0x45].setInterruptGate(IntEntryPoints::irq_45, irqIST, 0);
-			gates[0x46].setInterruptGate(IntEntryPoints::irq_46, irqIST, 0);
-			gates[0x4f].setInterruptGate(IntEntryPoints::irq_4f, irqIST, 0);
+			// APICi irqs
+			gates[0x80].setInterruptGate(IntEntryPoints::irq_80, irqIST, 0);
+			gates[0x81].setInterruptGate(IntEntryPoints::irq_81, irqIST, 0);
+			gates[0x82].setInterruptGate(IntEntryPoints::irq_82, irqIST, 0);
+			gates[0x83].setInterruptGate(IntEntryPoints::irq_83, irqIST, 0);
+			gates[0x84].setInterruptGate(IntEntryPoints::irq_84, irqIST, 0);
+			gates[0x85].setInterruptGate(IntEntryPoints::irq_85, irqIST, 0);
+			gates[0x86].setInterruptGate(IntEntryPoints::irq_86, irqIST, 0);
+			gates[0x87].setInterruptGate(IntEntryPoints::irq_87, irqIST, 0);
+			gates[0x88].setInterruptGate(IntEntryPoints::irq_88, irqIST, 0);
+			gates[0x89].setInterruptGate(IntEntryPoints::irq_89, irqIST, 0);
+			gates[0x8a].setInterruptGate(IntEntryPoints::irq_8a, irqIST, 0);
+			gates[0x8b].setInterruptGate(IntEntryPoints::irq_8b, irqIST, 0);
+			gates[0x8c].setInterruptGate(IntEntryPoints::irq_8c, irqIST, 0);
+			gates[0x8d].setInterruptGate(IntEntryPoints::irq_8d, irqIST, 0);
+			gates[0x8e].setInterruptGate(IntEntryPoints::irq_8e, irqIST, 0);
+			gates[0x8f].setInterruptGate(IntEntryPoints::irq_8f, irqIST, 0);
+
+			gates[0xfe].setInterruptGate(IntEntryPoints::irq_fe, irqIST, 0);
+			gates[0xff].setInterruptGate(IntEntryPoints::irq_ff, irqIST, 0);
 		}
 
 		// load idt

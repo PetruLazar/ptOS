@@ -96,7 +96,7 @@ namespace ACPI
 			madt = (MADT*)ACPI::getTable(TableId::MADT);
 
 			if (madt == nullptr)
-				return; // table not found on the syste
+				return; // table not found on the system
 		}
 		void Display()
 		{
@@ -118,7 +118,7 @@ namespace ACPI
 			{
 				cout << "Entry " << entryIdx << ":\n";
 
-				switch (entry ->entryType)
+				switch (entry->entryType)
 				{
 				case MADT::EntryGeneric::type0:
 				{
@@ -205,6 +205,24 @@ namespace ACPI
 				}
 
 				entryIdx++;
+				entry = entry->next();
+			}
+		}
+
+		void GetIOAPICList(vector<APIC::IOAPIC*> &ioapics)
+		{
+			if (madt == nullptr) return;
+			MADT::EntryGeneric *entry = madt->entries;
+
+			while (madt->ContainsField(*entry))
+			{
+				if (entry->entryType == MADT::EntryGeneric::type1)
+				{
+					MADT::EntryType1 *entryT1 = (MADT::EntryType1*)entry;
+
+					APIC::IOAPIC* ioapic = new APIC::IOAPIC((void*)(ull)entryT1->IOAPICaddres, entryT1->globalSystemInterruptBase);
+					ioapics.push_back(ioapic);
+				}
 				entry = entry->next();
 			}
 		}

@@ -1,7 +1,9 @@
 #include "cpu/interrupt/idt.h"
 #include "cpu/interrupt/irq.h"
+#include "cpu/interrupt/ioapic.h"
 #include "drivers/screen.h"
 #include <string.h>
+#include <forward_list.h>
 #include "cpu/interrupt/pic.h"
 #include "cpu/ports.h"
 #include "drivers/keyboard.h"
@@ -483,7 +485,7 @@ void terminal()
 		{
 			// currently working on: ACPI
 
-			PCI::DevTmp();
+			// PCI::DevTmp();
 		}
 		else if (subCmd == "test")
 		{
