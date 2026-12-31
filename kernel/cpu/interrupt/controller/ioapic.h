@@ -1,19 +1,8 @@
 #pragma once
-#include <types.h>
+#include "../intattr.h"
 
 namespace APIC
 {
-	enum Polarity : uint
-	{
-		activeHigh,
-		activeLow
-	};
-	enum TriggerMode : uint
-	{
-		edgeTriggered,
-		levelTriggered
-	};
-
 	class IOAPIC
 	{
 		volatile uint* base;
@@ -84,9 +73,9 @@ namespace APIC
 				DeliveryMode deliveryMode : 3;
 				DestinationMode destinationMode : 1;
 				uint deliveryStatus : 1;
-				Polarity pinPolarity : 1;
+				IRQ::IRQAttributes::Polarity pinPolarity : 1;
 				uint remoteIRR : 1;
-				TriggerMode triggerMode : 1;
+				IRQ::IRQAttributes::TriggerMode triggerMode : 1;
 				uint mask : 1;
 			private:
 				uint reserved1 : 15;

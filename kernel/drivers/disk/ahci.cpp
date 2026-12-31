@@ -196,6 +196,7 @@ namespace AHCI
 		PCILocation pciLocation;
 	};
 	vector<Controller *> *controllers;
+	bool listenerRegistered = false;
 
 	// last syscall data for irq handler
 	bool waiting = false;
@@ -367,9 +368,6 @@ namespace AHCI
 	{
 		controllers = new vector<Controller *>;
 
-		// temporary: the interrupt number could be different than 11
-		IRQ::registerIrqHandler(11, EventHandler);
-
 		kernelThread = Scheduler::getCurrentThread();
 	}
 	void CleanUp()
@@ -401,6 +399,14 @@ namespace AHCI
 		{
 			// handle error case...
 			System::blueScreen();
+		}
+
+		// map IRQ handler
+		if (!listenerRegistered)
+		{
+			// if there are multiple controllers on different IRQ lines, that woould be bad...
+			listenerRegistered = true;
+			RegisterEventHandler(device, EventHandler);
 		}
 
 		// preform bios handoff if supported

@@ -52,7 +52,7 @@ namespace Keyboard
 			isrcout << "Failed to allocate keyboard buffer\n";
 			System::blueScreen();
 		}
-		IRQ::registerIrqHandler(1, EventListener);
+		IRQ::registerLegacyIrqHandler(1, EventListener);
 
 		// initialize keyboard driver thread
 		// for now, use main kernel thread as keyboard thread

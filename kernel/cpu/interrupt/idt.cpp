@@ -1,6 +1,6 @@
 #include "idt.h"
 #include "../../utils/isriostream.h"
-#include "pic.h"
+#include "controller/pic.h"
 #include "../../core/sys.h"
 #include "../../core/paging.h"
 #include "../../core/scheduler.h"
@@ -65,8 +65,7 @@ namespace IDT
 		// syscall interrupt
 		extern "C" void isr_30();
 
-		// APIC irq interrupts
-
+		// I/O APIC irqs
 		extern "C" void irq_80();
 		extern "C" void irq_81();
 		extern "C" void irq_82();
@@ -84,6 +83,7 @@ namespace IDT
 		extern "C" void irq_8e();
 		extern "C" void irq_8f();
 
+		// local APIC irqs
 		extern "C" void irq_fe();
 		extern "C" void irq_ff();
 	}

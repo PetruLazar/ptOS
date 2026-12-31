@@ -5,12 +5,32 @@
 #include "../core/sys.h"
 #include "../debug/verbose.h"
 #include "acpi/acpi.h"
+#include "../cpu/interrupt/controller/apic.h"
 
 using namespace std;
 
 namespace PCI
 {
+	struct InterruptAttributes
+	{
+		byte irq_no;
+		IRQ::IRQAttributes::TriggerMode triggerMode : 1;
+		IRQ::IRQAttributes::Polarity polarity : 1;
+		byte valid : 1 = true;
+
+		inline InterruptAttributes() :
+			irq_no(0), triggerMode(IRQ::IRQAttributes::levelTriggered), polarity(IRQ::IRQAttributes::activeHigh) {}
+		inline InterruptAttributes(byte irq_no, IRQ::IRQAttributes::TriggerMode triggerMode, IRQ::IRQAttributes::Polarity polarity) :
+			irq_no(irq_no), triggerMode(triggerMode), polarity(polarity) {}
+		inline InterruptAttributes(ACPI::InterruptResource* rsrc, uint idx) : irq_no(rsrc->INT(idx))
+		{
+			triggerMode = (rsrc->mode == ACPI::InterruptResource::levelTriggered) ? IRQ::IRQAttributes::levelTriggered : IRQ::IRQAttributes::edgeTriggered;
+			polarity = (rsrc->polarity == ACPI::InterruptResource::activeHigh) ? IRQ::IRQAttributes::activeHigh : IRQ::IRQAttributes::activeLow;
+		}
+	};
+
 	byte interruptMap[0x20][4];
+	vector<InterruptAttributes> *irqMap;
 
 	void classSubclassProgIF_toString(byte classCode, byte subclass, byte progIF, const char *strings[3])
 	{
@@ -901,6 +921,8 @@ namespace PCI
 
 	void Initialize()
 	{
+		irqMap = nullptr;
+
 		// get PCI routing table
 		vector<ACPI::PCIInterruptTableEntry> routingTable;
 		if (!ACPI::GetPCIRoutingTable(routingTable))
@@ -925,9 +947,9 @@ namespace PCI
 		}
 
 		ull deviceCount = linkDevices.getSize();
-		vector<vector<byte>> deviceResources(deviceCount);
+		vector<vector<InterruptAttributes>> deviceResources(deviceCount);
 		deviceResources.resize(deviceCount);
-		for (ull i = 0; i < deviceCount; i++)
+		for (ull i = 0; i < deviceCount; i++) 
 		{
 			ACPI::ResourceBuffer buffer;
 			if (ACPI::PCIInterruptLinkDevice_GetCurrentSettings(linkDevices[i], buffer))
@@ -937,14 +959,16 @@ namespace PCI
 			while (intPtr = ext.Get<ACPI::InterruptResource>())
 			{
 				if (intPtr->intCount == 1)
-					deviceResources[i].push_back(intPtr->INT(0));
+				{
+					deviceResources[i].push_back(InterruptAttributes(intPtr, 0));
+				}
 			}
 
 			if (!ext.fin_success())
 			{
 				// error detected
 				deviceResources[i].resize(1);
-				deviceResources[i][0] = 0;
+				deviceResources[i][0] = InterruptAttributes();
 			}
 		}
 
@@ -956,7 +980,7 @@ namespace PCI
 				continue;
 			}
 
-			vector<byte> *resources;
+			vector<InterruptAttributes> *resources;
 			for (ull i = 0; i < linkDevices.getSize(); i++)
 			{
 				if (linkDevices[i] == entry.interruptLinkDevice)
@@ -968,12 +992,43 @@ namespace PCI
 
 			interruptMap[entry.device][(byte)entry.pin] = resources->at(
 				entry.sourceIdx < resources->getSize() ? entry.sourceIdx : resources->getSize() - 1
-			);
+			).irq_no;
+		}
+
+		irqMap = new vector<InterruptAttributes>();
+		for (auto& it : deviceResources)
+		{
+			for (auto attr : it)
+			{
+				// cache details of irq
+				bool newEntry = true;
+				for (auto& cached : *irqMap)
+				{
+					if (cached.irq_no == attr.irq_no)
+					{
+						// found, update entry
+						if (cached.valid == true && (
+							cached.polarity != attr.polarity || cached.triggerMode != attr.triggerMode
+						))
+						{
+							cached.valid = false;
+						}
+						newEntry = false;
+						break;
+					}
+				}
+
+				if (newEntry)
+				{
+					// not found, cache the new entry
+					irqMap->push_back(attr);
+				}
+			}
 		}
 	}
 	void CleanUp()
 	{
-		// nothing to clean up yet
+		if (irqMap) delete irqMap;
 	}
 
 	void InitializeDevices()
@@ -1063,6 +1118,41 @@ namespace PCI
 					}
 				}
 			}
+		}
+	}
+
+	void RegisterEventHandler(PCIDevice& device, IRQ::IrqHandler handler)
+	{
+		byte irq_no;
+		if (irqMap != nullptr && APIC::DetectPresence())
+		{
+			// use interrupt pin
+			byte pin_no = device.header.interruptPin;
+			if (pin_no == 0) return; // device cannot get interrupts
+			irq_no = interruptMap[device.location.deviceNr][pin_no - 1];
+			if (irq_no == 0) return; // no interrupt in interrupt map
+
+			for (auto& attr : *irqMap)
+			{
+				if (attr.irq_no == irq_no)
+				{
+					// found, map handler
+					IRQ::IRQAttributes attributes;
+					attributes.triggerMode = attr.triggerMode;
+					attributes.polarity = attr.polarity;
+					IRQ::registerPCIIrqHandler(irq_no, attributes, handler);
+					return;
+				}
+			}
+
+			// otherwise, interrupt details not found, do not map anything
+		}
+		else
+		{
+			// use interrupt line
+			irq_no = device.header.interruptLine;
+			if (irq_no == 0xff) return; // no interrupt connection
+			IRQ::registerLegacyIrqHandler(irq_no, handler);
 		}
 	}
 

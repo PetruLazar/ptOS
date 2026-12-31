@@ -1,12 +1,12 @@
 #include "apic.h"
-#include "../../core/paging.h"
-#include "../../core/mem.h"
-#include "../../core/sys.h"
-#include "../../utils/isriostream.h"
-#include "../../drivers/acpi/acpi.h"
-#include "pit.h"
-#include "irq.h"
-#include "../../utils/time.h"
+#include "../../../core/paging.h"
+#include "../../../core/mem.h"
+#include "../../../core/sys.h"
+#include "../../../utils/isriostream.h"
+#include "../../../drivers/acpi/acpi.h"
+#include "../pit.h"
+#include "../irq.h"
+#include "../../../utils/time.h"
 
 namespace APIC
 {
@@ -27,9 +27,9 @@ namespace APIC
 				dword res2 : 1;
 			public:
 				dword pending : 1;
-				Polarity polarity : 1;
+				IRQ::IRQAttributes::Polarity polarity : 1;
 				dword IRR : 1;
-				TriggerMode triggereMode : 1;
+				IRQ::IRQAttributes::TriggerMode triggereMode : 1;
 				dword mask : 1;
 			private:
 				dword res3 : 15;
@@ -96,9 +96,12 @@ namespace APIC
 
 	volatile LocalAPIC* localAPIC;
 	std::vector<IOAPIC*> *ioapics = nullptr;
+	byte irqOffset;
 
-	void Initialize(byte irqOffset)
+	void Initialize(byte a_irqOffset)
 	{
+		irqOffset = a_irqOffset;
+
 		// get APIC base
 		localAPIC = (volatile LocalAPIC*)(read_msr64(0x1b) & PageEntry::addressMask_4kb);
 
@@ -136,48 +139,26 @@ namespace APIC
 						entry.fields.vector = irqOffset + totalIrqNr;
 						entry.fields.deliveryMode = IOAPIC::fixed;
 						entry.fields.destinationMode = IOAPIC::physical;
-						entry.fields.pinPolarity = activeHigh;
-						if (totalIrqNr == 5 || totalIrqNr == 9 || totalIrqNr == 10 || totalIrqNr == 11)
-							entry.fields.triggerMode = levelTriggered;
-						else
-							entry.fields.triggerMode = edgeTriggered;
-						entry.fields.mask = 0;
-						// if (totalIrqNr == 9)
-						// 	entry.fields.mask = 0;
-						// else
-						// 	entry.fields.mask = 1;
+						entry.fields.mask = 1;
 						entry.fields.destination = 0;
 						ptr->WriteIORedTbl(i, entry);
-
-						// entry = ptr->ReadIORedTbl(i);
-						// std::isrcout << "IOAPIC IRQ " << totalIrqNr << " is " << *(void**)&entry.raw[0] << '\n';
-						// std::isrcout << "entry.fields.vector = " << entry.fields.vector << "\n"
-						// 	"entry.fields.deliveryMode = " << entry.fields.deliveryMode << "\n"
-						// 	"entry.fields.destinationMode = " << entry.fields.destinationMode << "\n"
-						// 	"entry.fields.pinPolarity = " << entry.fields.pinPolarity << "\n"
-						// 	"entry.fields.triggerMode = " << entry.fields.triggerMode << "\n"
-						// 	"entry.fields.mask = " << entry.fields.mask << "\n"
-						// 	"entry.fields.destination = " << entry.fields.destination << "\n";
 					}
 				}
 			}
-
-			// keyboard : irq 1
-			// AHCI controller : irq 11
 		}
 
 		LocalAPIC::LVTEntry lint, tmr;
 		lint.fields.vector = 0xfe;
 		lint.fields.nmi = 1;
-		lint.fields.polarity = activeHigh;
+		lint.fields.polarity = IRQ::IRQAttributes::activeHigh;
 		lint.fields.IRR = 0;
-		lint.fields.triggereMode = levelTriggered;
+		lint.fields.triggereMode = IRQ::IRQAttributes::levelTriggered;
 		lint.fields.mask = 1;
 		tmr.fields.vector = 0xf0;
 		tmr.fields.nmi = 0;
-		tmr.fields.polarity = (Polarity)0;
+		tmr.fields.polarity = (IRQ::IRQAttributes::Polarity)0;
 		tmr.fields.IRR = 0;
-		tmr.fields.triggereMode = (TriggerMode)0;
+		tmr.fields.triggereMode = (IRQ::IRQAttributes::TriggerMode)0;
 		tmr.fields.mask = 1;
 
 		localAPIC->spuriousInterruptVectorRegister.value = 0x1ff;
@@ -204,6 +185,24 @@ namespace APIC
 		}
 	}
 
+	void EnableIOAPICIRQ(byte irq_no, IRQ::IRQAttributes attr)
+	{
+		if (irq_no >= 16) return; // not supported yet
+
+		for (auto& ioapic : *ioapics)
+		{
+			if (ioapic->GetIRQBase() <= irq_no && irq_no < ioapic->GetIRQBase() + ioapic->ReadIOAPICVER().fields.maxRedirEntry + 1)
+			{
+				byte relative_irq = irq_no - ioapic->GetIRQBase();
+
+				IOAPIC::IOREDTBL entry = ioapic->ReadIORedTbl(relative_irq);
+				entry.fields.triggerMode = attr.triggerMode;
+				entry.fields.pinPolarity = attr.polarity;
+				entry.fields.mask = 0;
+				ioapic->WriteIORedTbl(relative_irq, entry);
+			}
+		}
+	}
 	void EndOfInterrupt()
 	{
 		localAPIC->EOIRegister.value = 0;

@@ -1,10 +1,10 @@
 #include "cpu/interrupt/idt.h"
 #include "cpu/interrupt/irq.h"
-#include "cpu/interrupt/ioapic.h"
+#include "cpu/interrupt/controller/ioapic.h"
 #include "drivers/screen.h"
 #include <string.h>
 #include <forward_list.h>
-#include "cpu/interrupt/pic.h"
+#include "cpu/interrupt/controller/pic.h"
 #include "cpu/ports.h"
 #include "drivers/keyboard.h"
 #include <iostream.h>

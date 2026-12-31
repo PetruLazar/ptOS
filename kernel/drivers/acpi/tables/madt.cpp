@@ -47,10 +47,32 @@ namespace ACPI
 			class EntryType2: public EntryGeneric
 			{
 			public:
+				enum PolarityOverride
+				{
+					noPolarityOverride,
+					activeHigh,
+					activeLow = 3
+				};
+				enum TriggerModeOverride
+				{
+					noTriggerModeOverride,
+					edgeTriggered,
+					levelTriggered = 3
+				};
+
 				byte busSource;
 				byte irqSource;
 				uint globalSystemInterrupt;
-				ushort flags;
+				union Flags
+				{
+					ushort raw;
+					struct
+					{
+						PolarityOverride polarityOverride : 2;
+						TriggerModeOverride triggerModeOverride : 2;
+						ushort reserved : 12;
+					} fields;
+				} flags;
 			};
 			class EntryType3: public EntryGeneric
 			{
@@ -151,7 +173,7 @@ namespace ACPI
 					cout << "  Bus source = " << entrySpecialized->busSource << '\n';
 					cout << "  IRQ source = " << entrySpecialized->irqSource << '\n';
 					cout << "  Global system interrupt = " << entrySpecialized->globalSystemInterrupt << '\n';
-					cout << "  Flags = " << ostream::base::hex << entrySpecialized->flags << ostream::base::dec << '\n';
+					cout << "  Flags = " << ostream::base::hex << entrySpecialized->flags.raw << ostream::base::dec << '\n';
 
 					break;
 				}
@@ -212,8 +234,8 @@ namespace ACPI
 		void GetIOAPICList(vector<APIC::IOAPIC*> &ioapics)
 		{
 			if (madt == nullptr) return;
-			MADT::EntryGeneric *entry = madt->entries;
 
+			MADT::EntryGeneric *entry = madt->entries;
 			while (madt->ContainsField(*entry))
 			{
 				if (entry->entryType == MADT::EntryGeneric::type1)
@@ -225,6 +247,38 @@ namespace ACPI
 				}
 				entry = entry->next();
 			}
+		}
+		bool GetInterruptSourceOverride(byte legacy_irq_no, byte &gsi_no, IRQ::IRQAttributes& attr)
+		{
+			if (madt == nullptr) return false;
+
+			MADT::EntryGeneric *entry = madt->entries;
+			while (madt->ContainsField(*entry))
+			{
+				if (entry->entryType == MADT::EntryGeneric::type2)
+				{
+					MADT::EntryType2 *entryT2 = (MADT::EntryType2*)entry;
+
+					if (entryT2->busSource == 0 && entryT2->irqSource == legacy_irq_no)
+					{
+						gsi_no = entryT2->globalSystemInterrupt;
+						attr.triggerMode = IRQ::IRQAttributes::edgeTriggered;
+						attr.polarity = IRQ::IRQAttributes::activeLow;
+						if (entryT2->flags.fields.triggerModeOverride != MADT::EntryType2::noTriggerModeOverride)
+						{
+							attr.triggerMode = (entryT2->flags.fields.triggerModeOverride == MADT::EntryType2::levelTriggered) ? IRQ::IRQAttributes::levelTriggered : IRQ::IRQAttributes::edgeTriggered;
+						}
+						if (entryT2->flags.fields.polarityOverride != MADT::EntryType2::noPolarityOverride)
+						{
+							attr.polarity = (entryT2->flags.fields.polarityOverride == MADT::EntryType2::activeHigh) ? IRQ::IRQAttributes::activeHigh : IRQ::IRQAttributes::activeLow;
+						}
+						return true;
+					}
+				}
+				entry = entry->next();
+			}
+
+			return false;
 		}
 	}
 }

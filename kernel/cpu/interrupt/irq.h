@@ -1,14 +1,14 @@
 #pragma once
-#include <types.h>
+#include "intattr.h"
 #include "idt.h"
 
 namespace IRQ
 {
 	constexpr int ms_per_timeint = 10;
-	
+
 	typedef void (*IrqHandler)(registers_t &); // pointer to void returning function with a registers_t& arg
 
-	enum class Irq_no
+	enum class LegacyIrq_no
 	{
 		timer = 0,
 		ps2_keyboard = 1,
@@ -21,6 +21,8 @@ namespace IRQ
 	void Initialize();
 	void CleanUp();
 
-	void registerIrqHandler(byte irq_no, IrqHandler handler);
-	void unregisterIrqHandler(byte irq_no, IrqHandler handler);
+	void registerPCIIrqHandler(byte irq_no, IRQAttributes attributes, IrqHandler handler);
+	void registerLegacyIrqHandler(byte irq_no, IrqHandler handler);
+	void unregisterPCIIrqHandler(byte irq_no, IRQAttributes attributes, IrqHandler handler);
+	void unregisterLegacyIrqHandler(byte irq_no, IrqHandler handler);
 }

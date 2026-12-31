@@ -53,7 +53,7 @@ namespace Time
 
 	void Initialize()
 	{
-		IRQ::registerIrqHandler(0, IrqHandler);
+		IRQ::registerLegacyIrqHandler(0, IrqHandler);
 	}
 
 	qword driver_time()

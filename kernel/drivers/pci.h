@@ -2,6 +2,7 @@
 #include <iostream.h>
 #include <string.h>
 #include "../cpu/ports.h"
+#include "../cpu/interrupt/irq.h"
 
 namespace PCI
 {
@@ -172,6 +173,8 @@ namespace PCI
 
 	void InitializeDevices();
 	void EnumerateDevices();
+
+	void RegisterEventHandler(PCIDevice& device, IRQ::IrqHandler handler);
 
 	void DevTmp();
 };

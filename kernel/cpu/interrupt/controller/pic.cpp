@@ -1,7 +1,7 @@
-#include "../ports.h"
-#include "../cpuid.h"
+#include "../../ports.h"
+#include "../../cpuid.h"
 #include "pic.h"
-#include "irq.h"
+#include "../irq.h"
 
 namespace PIC
 {

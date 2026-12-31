@@ -1,6 +1,7 @@
 #pragma once
-#include "../cpuid.h"
+#include "../../cpuid.h"
 #include "ioapic.h"
+// #include "../irq.h"
 
 namespace APIC
 {
@@ -14,5 +15,6 @@ namespace APIC
 	void Initialize(byte irqOffset);
 	void CleanUp();
 
+	void EnableIOAPICIRQ(byte irq_no, IRQ::IRQAttributes attr);
 	void EndOfInterrupt();
 }
