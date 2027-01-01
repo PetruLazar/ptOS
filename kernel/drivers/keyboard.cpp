@@ -1,4 +1,5 @@
 #include "keyboard.h"
+#include "keymap.h"
 #include "../cpu/interrupt/irq.h"
 #include "../utils/isriostream.h"
 #include "../core/sys.h"
@@ -36,6 +37,7 @@ namespace Keyboard
 	bool expectingCommandResult = false,
 		 sendDataNext;
 	byte queueStart = 0, queueEnd = 0;
+	ModKeys currModKeys;
 	word lastCommand;
 	KeyEvent *eventQueue;
 	Thread *keyboardDriverThread;
@@ -45,6 +47,9 @@ namespace Keyboard
 
 	void Initialize()
 	{
+		// initialize driver state
+		currModKeys.set(ModKeys::numLock);
+
 		// initialize event queue
 		eventQueue = new KeyEvent[256];
 		if (eventQueue == nullptr)
@@ -52,7 +57,6 @@ namespace Keyboard
 			isrcout << "Failed to allocate keyboard buffer\n";
 			System::blueScreen();
 		}
-		IRQ::registerLegacyIrqHandler(1, EventListener);
 
 		// initialize keyboard driver thread
 		// for now, use main kernel thread as keyboard thread
@@ -60,6 +64,9 @@ namespace Keyboard
 
 		// initialize request queue for threads that will be blocking on this driver
 		requests = new std::vector<KeyboardDriverRequest>(4);
+
+		// register IRQ handler
+		IRQ::registerLegacyIrqHandler(1, EventListener);
 	}
 	void CleanUp()
 	{
@@ -76,7 +83,6 @@ namespace Keyboard
 		} while (status & 0b10 != 0);
 	}
 
-	ModKeys currModKeys;
 	void insertEvent(registers_t &regs, const KeyEvent &event)
 	{
 		eventQueue[queueEnd++] = event;
@@ -103,283 +109,6 @@ namespace Keyboard
 			requests->erase(0);
 		}
 	}
-	KeyCode scancodeToKeycodeMap[2][0x80]{
-		{
-			/*0x00*/ KeyCode::unknown, // '?',
-			KeyCode::Escape,		   // 0x1b,
-			KeyCode::alpha1,
-			KeyCode::alpha2,
-			KeyCode::alpha3,
-			KeyCode::alpha4,
-			KeyCode::alpha5,
-			KeyCode::alpha6,
-			KeyCode::alpha7,
-			KeyCode::alpha8,
-			KeyCode::alpha9,
-			KeyCode::alpha0,
-			KeyCode::alpha_minus,
-			KeyCode::alpha_equal,
-			KeyCode::backspace,
-			KeyCode::tab,
-
-			/*0x10*/ KeyCode::Q,
-			KeyCode::W,
-			KeyCode::E,
-			KeyCode::R,
-			KeyCode::T,
-			KeyCode::Y,
-			KeyCode::U,
-			KeyCode::I,
-			KeyCode::O,
-			KeyCode::P,
-			KeyCode::bracketOpen,
-			KeyCode::bracketClosed,
-			KeyCode::enter,
-			KeyCode::leftControl, // '?',
-			KeyCode::A,
-			KeyCode::S,
-
-			/*0x20*/ KeyCode::D,
-			KeyCode::F,
-			KeyCode::G,
-			KeyCode::H,
-			KeyCode::J,
-			KeyCode::K,
-			KeyCode::L,
-			KeyCode::semicolon,
-			KeyCode::singleQuote,
-			KeyCode::unknown,	// '`',
-			KeyCode::leftShift, // '?',
-			KeyCode::backslash,
-			KeyCode::Z,
-			KeyCode::X,
-			KeyCode::C,
-			KeyCode::V,
-
-			/*0x30*/ KeyCode::B,
-			KeyCode::N,
-			KeyCode::M,
-			KeyCode::comma,
-			KeyCode::alpha_dot,
-			KeyCode::slash,
-			KeyCode::rightShift, // '?',
-			KeyCode::unknown,	 // '*',
-			KeyCode::leftAlt,	 // '?',
-			KeyCode::space,		 // ' ',
-			KeyCode::capsLock,	 // '?',
-			KeyCode::unknown,	 // '?',
-			KeyCode::unknown,	 // '?',
-			KeyCode::unknown,	 // '?',
-			KeyCode::unknown,	 // '?',
-			KeyCode::unknown,	 // '?',
-
-			/*0x40*/ KeyCode::unknown, // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::numlock,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::numpad_7,
-			KeyCode::numpad_8,
-			KeyCode::numpad_9,
-			KeyCode::numpad_minus,
-			KeyCode::numpad_4,
-			KeyCode::numpad_5,
-			KeyCode::numpad_6,
-			KeyCode::numpad_plus,
-			KeyCode::numpad_1,
-
-			/*0x50*/ KeyCode::numpad_2,
-			KeyCode::numpad_3,
-			KeyCode::numpad_0,
-			KeyCode::numpad_dot,
-			KeyCode::unknown, // '?',
-			KeyCode::unknown, // '?',
-			KeyCode::unknown, // '?',
-			KeyCode::unknown, // '?',
-			KeyCode::unknown, // '?',
-			KeyCode::unknown, // '?',
-			KeyCode::unknown, // '?',
-			KeyCode::unknown, // '?',
-			KeyCode::unknown, // '?',
-			KeyCode::unknown, // '?',
-			KeyCode::unknown, // '?',
-			KeyCode::unknown, // '?',
-
-			/*0x60*/ KeyCode::unknown, // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-
-			/*0x70*/ KeyCode::unknown, // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-			KeyCode::unknown,		   // '?',
-		},
-		{
-			// extended scancodes
-
-			/*0x00*/ KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-
-			/*0x10*/ KeyCode::previousTrack,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::nextTrack,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::numpad_enter,
-			KeyCode::rightControl,
-			KeyCode::unknown,
-			KeyCode::unknown,
-
-			/*0x20*/ KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-
-			/*0x30*/ KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::numpad_slash,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::rightAlt,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-
-			/*0x40*/ KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::arrowUp,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::arrowLeft,
-			KeyCode::unknown,
-			KeyCode::arrowRight,
-			KeyCode::unknown,
-			KeyCode::unknown,
-
-			/*0x50*/ KeyCode::arrowDown,
-			KeyCode::unknown,
-			KeyCode::insert,
-			KeyCode::del,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::windows,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-
-			/*0x60*/ KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-
-			/*0x70*/ KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-			KeyCode::unknown,
-		}};
 
 	void EventListener(registers_t &regs)
 	{
@@ -437,41 +166,41 @@ namespace Keyboard
 					switch (event.getKeyCode())
 					{
 					case KeyCode::leftShift:
-						releasedFlag ? currModKeys.clearLeftShift() : currModKeys.setLeftShift();
+						releasedFlag ? currModKeys.clear(ModKeys::leftShift) : currModKeys.set(ModKeys::leftShift);
 						break;
 					case KeyCode::leftAlt:
-						releasedFlag ? currModKeys.clearLeftAlt() : currModKeys.setLeftAlt();
+						releasedFlag ? currModKeys.clear(ModKeys::leftAlt) : currModKeys.set(ModKeys::leftAlt);
 						break;
 					case KeyCode::leftControl:
-						releasedFlag ? currModKeys.clearLeftCtrl() : currModKeys.setLeftCtrl();
+						releasedFlag ? currModKeys.clear(ModKeys::leftCtrl) : currModKeys.set(ModKeys::leftCtrl);
 						break;
 					case KeyCode::rightShift:
-						releasedFlag ? currModKeys.clearRightShift() : currModKeys.setRightShift();
+						releasedFlag ? currModKeys.clear(ModKeys::rightShift) : currModKeys.set(ModKeys::rightShift);
 						break;
 					case KeyCode::rightAlt:
-						releasedFlag ? currModKeys.clearRightAlt() : currModKeys.setRightAlt();
+						releasedFlag ? currModKeys.clear(ModKeys::rightAlt) : currModKeys.set(ModKeys::rightAlt);
 						break;
 					case KeyCode::rightControl:
-						releasedFlag ? currModKeys.clearRightCtrl() : currModKeys.setRightCtrl();
+						releasedFlag ? currModKeys.clear(ModKeys::rightCtrl) : currModKeys.set(ModKeys::rightCtrl);
 						break;
 					case KeyCode::capsLock:
 						if (!releasedFlag)
 						{
-							if (currModKeys.getCapsLock())
-								currModKeys.clearCapsLock();
+							if (currModKeys.get(ModKeys::capsLock))
+								currModKeys.clear(ModKeys::capsLock);
 							else
-								currModKeys.setCapsLock();
-							sendCommand(Command::setLED, (currModKeys.getCapsLock() << 2) | (currModKeys.getNumLock() << 1));
+								currModKeys.set(ModKeys::capsLock);
+							sendCommand(Command::setLED, (currModKeys.get(ModKeys::capsLock) << 2) | (currModKeys.get(ModKeys::numLock) << 1));
 						}
 						break;
 					case KeyCode::numlock:
 						if (!releasedFlag)
 						{
-							if (currModKeys.getNumLock())
-								currModKeys.clearNumLock();
+							if (currModKeys.get(ModKeys::numLock))
+								currModKeys.clear(ModKeys::numLock);
 							else
-								currModKeys.setNumLock();
-							sendCommand(Command::setLED, (currModKeys.getCapsLock() << 2) | (currModKeys.getNumLock() << 1));
+								currModKeys.set(ModKeys::numLock);
+							sendCommand(Command::setLED, (currModKeys.get(ModKeys::capsLock) << 2) | (currModKeys.get(ModKeys::numLock) << 1));
 						}
 						break;
 					}
@@ -587,19 +316,16 @@ namespace Keyboard
 		{
 			return driver_getKeyEvent(regs, regs.rbx == SYSCALL_KEYBOARD_KEYEVENT_CHAR);
 		}
-		break;
 		case SYSCALL_KEYBOARD_KEYPRESSEDEVENT:
 		case SYSCALL_KEYBOARD_KEYPRESSEDEVENT_CHAR:
 		{
 			return driver_getKeyPressedEvent(regs, regs.rbx == SYSCALL_KEYBOARD_KEYPRESSEDEVENT_CHAR);
 		}
-		break;
 		case SYSCALL_KEYBOARD_KEYRELEASEDEVENT:
 		case SYSCALL_KEYBOARD_KEYRELEASEDEVENT_CHAR:
 		{
 			return driver_getKeyReleasedEvent(regs, regs.rbx == SYSCALL_KEYBOARD_KEYRELEASEDEVENT_CHAR);
 		}
-		break;
 		}
 	}
 

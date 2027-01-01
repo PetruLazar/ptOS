@@ -152,17 +152,21 @@ namespace ACPI
 
 		volatile void* GetDSDT()
 		{
-			if (fadt != nullptr)
+			if (fadt == nullptr) return nullptr;
+			
+			if (fadt->ContainsField(fadt->x_dsdt) && (void* volatile&)fadt->x_dsdt != nullptr)
 			{
-				if (fadt->ContainsField(fadt->x_dsdt) && (void* volatile&)fadt->x_dsdt != nullptr)
-				{
-					return (void* volatile&)fadt->x_dsdt;
-				}
-
-				return (void*)(ull)fadt->dsdt;
+				return (void* volatile&)fadt->x_dsdt;
 			}
 
-			return nullptr;
+			return (void*)(ull)fadt->dsdt;
+		}
+		bool GetSCI_INT(int& int_no)
+		{
+			if (fadt== nullptr) return false;
+
+			int_no = fadt->sciInt;
+			return true;
 		}
 	}
 	

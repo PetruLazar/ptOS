@@ -31,7 +31,7 @@ namespace IRQ
 			APIC::Initialize(ioapic_irqoffset);
 
 			// init irqHandler list
-			irqHandlers = new vector<IrqHandler>[16];
+			irqHandlers = new vector<IrqHandler>[24];
 		}
 		else
 		{
@@ -48,7 +48,7 @@ namespace IRQ
 	{
 		APIC::CleanUp();
 
-		if (irqHandlers == nullptr)
+		if (irqHandlers != nullptr)
 			delete[] irqHandlers;
 		else
 			delete[] legacyIrqHandlers;
@@ -73,7 +73,19 @@ namespace IRQ
 		if (irq_no != 1 &&
 			irq_no != 2 &&
 			irq_no != 11)
+		{
 			isrcout << "APIC INT " << irq_no << '\n';
+		}
+
+		if (irq_no == 254)
+		{
+			isrcout << "LINT#1 NMI\n";
+			System::blueScreen();
+		}
+		else if (irq_no == 255)
+		{
+			isrcout << "Spurious interrupt.\n";
+		}
 
 		for (auto handler : irqHandlers[irq_no]) 
 			handler(regs);
@@ -94,7 +106,6 @@ namespace IRQ
 		else
 		{
 			// do nothing, cannot get IRQ_NO from here... PCI interrupt line is needed
-			isrcout << "Something wrong happened...\n";
 		}
 	}
 	void registerLegacyIrqHandler(byte irq_no, IrqHandler handler)

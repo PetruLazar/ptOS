@@ -486,6 +486,11 @@ void terminal()
 			// currently working on: ACPI
 
 			// PCI::DevTmp();
+			int sciInt;
+			if (ACPI::FADT::GetSCI_INT(sciInt))
+			{
+				cout << "SCI_INT = " <<  sciInt << '\n';
+			}
 		}
 		else if (subCmd == "test")
 		{

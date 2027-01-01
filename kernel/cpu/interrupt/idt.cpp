@@ -82,6 +82,14 @@ namespace IDT
 		extern "C" void irq_8d();
 		extern "C" void irq_8e();
 		extern "C" void irq_8f();
+		extern "C" void irq_90();
+		extern "C" void irq_91();
+		extern "C" void irq_92();
+		extern "C" void irq_93();
+		extern "C" void irq_94();
+		extern "C" void irq_95();
+		extern "C" void irq_96();
+		extern "C" void irq_97();
 
 		// local APIC irqs
 		extern "C" void irq_fe();
@@ -246,6 +254,14 @@ namespace IDT
 			gates[0x8d].setInterruptGate(IntEntryPoints::irq_8d, irqIST, 0);
 			gates[0x8e].setInterruptGate(IntEntryPoints::irq_8e, irqIST, 0);
 			gates[0x8f].setInterruptGate(IntEntryPoints::irq_8f, irqIST, 0);
+			gates[0x90].setInterruptGate(IntEntryPoints::irq_90, irqIST, 0);
+			gates[0x91].setInterruptGate(IntEntryPoints::irq_91, irqIST, 0);
+			gates[0x92].setInterruptGate(IntEntryPoints::irq_92, irqIST, 0);
+			gates[0x93].setInterruptGate(IntEntryPoints::irq_93, irqIST, 0);
+			gates[0x94].setInterruptGate(IntEntryPoints::irq_94, irqIST, 0);
+			gates[0x95].setInterruptGate(IntEntryPoints::irq_95, irqIST, 0);
+			gates[0x96].setInterruptGate(IntEntryPoints::irq_96, irqIST, 0);
+			gates[0x97].setInterruptGate(IntEntryPoints::irq_97, irqIST, 0);
 
 			gates[0xfe].setInterruptGate(IntEntryPoints::irq_fe, irqIST, 0);
 			gates[0xff].setInterruptGate(IntEntryPoints::irq_ff, irqIST, 0);

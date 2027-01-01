@@ -263,7 +263,7 @@ namespace AML
 			return false;
 		}
 
-		cout << "Starting method execution at " << (void*)method->methodStart << '\n';
+		// cout << "Starting method execution at " << (void*)method->methodStart << '\n';
 		qword start = Time::time();
 		bool result = Grammar::TermList::Parse(ctx);
 		qword end = Time::time();
@@ -302,7 +302,7 @@ namespace AML
 			DisplayMemoryBlock(ctx.byteStream, 32);
 		}
 
-		cout << "Method execution lasted " << end - start << "ms.\n";
+		// cout << "Method execution lasted " << end - start << "ms.\n";
 
 		return result;
 	}

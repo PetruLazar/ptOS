@@ -89,6 +89,14 @@ global irq_8c
 global irq_8d
 global irq_8e
 global irq_8f
+global irq_90
+global irq_91
+global irq_92
+global irq_93
+global irq_94
+global irq_95
+global irq_96
+global irq_97
 
 global irq_fe
 global irq_ff
@@ -478,6 +486,47 @@ irq_8f:
 cli
 mov byte [interruptNr], 15
 jmp irq_apic_common
+
+irq_90:
+cli
+mov byte [interruptNr], 16
+jmp irq_apic_common
+
+irq_91:
+cli
+mov byte [interruptNr], 17
+jmp irq_apic_common
+
+irq_92:
+cli
+mov byte [interruptNr], 18
+jmp irq_apic_common
+
+irq_93:
+cli
+mov byte [interruptNr], 19
+jmp irq_apic_common
+
+irq_94:
+cli
+mov byte [interruptNr], 20
+jmp irq_apic_common
+
+irq_95:
+cli
+mov byte [interruptNr], 21
+jmp irq_apic_common
+
+irq_96:
+cli
+mov byte [interruptNr], 22
+jmp irq_apic_common
+
+irq_97:
+cli
+mov byte [interruptNr], 23
+jmp irq_apic_common
+
 
 irq_fe:
 cli

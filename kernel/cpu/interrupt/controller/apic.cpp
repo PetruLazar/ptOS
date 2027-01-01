@@ -133,7 +133,7 @@ namespace APIC
 				for (int i = 0; i < ptr->ReadIOAPICVER().fields.maxRedirEntry + 1; i++)
 				{
 					uint totalIrqNr = ptr->GetIRQBase() + i;
-					if (totalIrqNr < 16)
+					if (totalIrqNr < 24)
 					{
 						IOAPIC::IOREDTBL entry;
 						entry.fields.vector = irqOffset + totalIrqNr;
