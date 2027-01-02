@@ -557,50 +557,74 @@ mov rax, cr2
 ret
 
 pushCpuState:
-push rbp
-lea rbp, [rsp + 8]
-push gs
-push fs
-push r15
-push r14
-push r13
-push r12
-push r11
-push r10
-push r9
-push r8
-push rsi
-push rdi
-push rdx
-push rcx
-push rbx
-push rax
-mov rax, [rbp]
+sub rsp, REGS_T_SIZE - 8 ; 8 bytes are the return address already on the stack
+mov [rsp + REGS_T_RAX], rax
+mov [rsp + REGS_T_RBX], rbx
+mov [rsp + REGS_T_RCX], rcx
+mov [rsp + REGS_T_RDX], rdx
+mov [rsp + REGS_T_RDI], rdi
+mov [rsp + REGS_T_RSI], rsi
+mov [rsp + REGS_T_R8], r8
+mov [rsp + REGS_T_R9], r9
+mov [rsp + REGS_T_R10], r10
+mov [rsp + REGS_T_R11], r11
+mov [rsp + REGS_T_R12], r12
+mov [rsp + REGS_T_R13], r13
+mov [rsp + REGS_T_R14], r14
+mov [rsp + REGS_T_R15], r15
+mov r8, fs
+mov r9, gs
+mov [rsp + REGS_T_FS], r8
+mov [rsp + REGS_T_GS], r9
+mov [rsp + REGS_T_RBP], rbp
+mov rax, [rsp + REGS_T_CR3] ; get return address
 mov rdi, cr3
-mov [rbp], rdi
-mov rdi, [kernelPaging]
-mov cr3, rdi
-jmp rax
+mov rsi, [kernelPaging]
+mov [rsp + REGS_T_CR3], rdi
+mov cr3, rsi
+jmp rax ; jump back to return address
 
 popCpuState:
-pop rbp ; return address
-pop rax
-pop rbx
-pop rcx
-pop rdx
-pop rdi
-pop rsi
-pop r8
-pop r9
-pop r10
-pop r11
-pop r12
-pop r13
-pop r14
-pop r15
-pop fs
-pop gs
-xchg rbp, [rsp + 8] ; ret addr <=> stack cr3
-mov cr3, rbp
-pop rbp
+mov rsi, [rsp + REGS_T_CR3 + 8] ; cr3
+mov rax, [rsp]
+mov cr3, rsi
+mov [rsp + REGS_T_CR3 + 8], rax ; return address
+mov rax, [rsp + REGS_T_RAX + 8] ; rax
+mov rbx, [rsp + REGS_T_RBX + 8] ; rbx
+mov rcx, [rsp + REGS_T_RCX + 8] ; rcx
+mov rdx, [rsp + REGS_T_RDX + 8] ; rdx
+mov rdi, [rsp + REGS_T_RDI + 8] ; rdi
+mov rsi, [rsp + REGS_T_RSI + 8] ; rsi
+mov r8, [rsp + REGS_T_R8 + 8] ; r8
+mov r9, [rsp + REGS_T_R9 + 8] ; r9
+mov r10, [rsp + REGS_T_R10 + 8] ; r10
+mov r11, [rsp + REGS_T_R11 + 8] ; r11
+mov r12, [rsp + REGS_T_R12 + 8] ; r12
+mov r13, [rsp + REGS_T_R13 + 8] ; r13
+mov r14, [rsp + REGS_T_R14 + 8] ; r14
+mov r15, [rsp + REGS_T_R15 + 8] ; r15
+mov fs, [rsp + REGS_T_FS + 8] ; fs
+mov gs, [rsp + REGS_T_GS + 8] ; gs
+mov rbp, [rsp + REGS_T_RBP + 8] ; rbp
+add rsp, 18 * 0x8
 ret
+
+REGS_T_RAX equ 0x00
+REGS_T_RBX equ 0x08
+REGS_T_RCX equ 0x10
+REGS_T_RDX equ 0x18
+REGS_T_RDI equ 0x20
+REGS_T_RSI equ 0x28
+REGS_T_R8 equ 0x30
+REGS_T_R9 equ 0x38
+REGS_T_R10 equ 0x40
+REGS_T_R11 equ 0x48
+REGS_T_R12 equ 0x50
+REGS_T_R13 equ 0x58
+REGS_T_R14 equ 0x60
+REGS_T_R15 equ 0x68
+REGS_T_FS equ 0x70
+REGS_T_GS equ 0x78
+REGS_T_RBP equ 0x80
+REGS_T_CR3 equ 0x88
+REGS_T_SIZE equ 0x90 ; partial structure, only until CR3

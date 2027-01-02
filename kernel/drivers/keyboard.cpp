@@ -3,7 +3,7 @@
 #include "../cpu/interrupt/irq.h"
 #include "../utils/isriostream.h"
 #include "../core/sys.h"
-#include "../core/scheduler.h"
+#include "../core/scheduler/scheduler.h"
 
 using namespace std;
 

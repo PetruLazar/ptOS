@@ -1,7 +1,7 @@
 #include "../utils/isriostream.h"
 #include "../cpu/interrupt/idt.h"
 #include "../utils/time.h"
-#include "scheduler.h"
+#include "scheduler/scheduler.h"
 #include "mem.h"
 #include "../drivers/disk/disk.h"
 

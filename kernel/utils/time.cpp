@@ -1,6 +1,6 @@
 #include "time.h"
 #include "../cpu/interrupt/irq.h"
-#include "../core/scheduler.h"
+#include "../core/scheduler/scheduler.h"
 #include "../cpu/interrupt/pit.h"
 
 #include <iostream.h>

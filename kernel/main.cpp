@@ -18,7 +18,7 @@
 #include "core/sys.h"
 #include <math.h>
 #include "core/paging.h"
-#include "core/scheduler.h"
+#include "core/scheduler/scheduler.h"
 #include "core/explorer.h"
 #include "utils/isriostream.h"
 #include "unittests/unittests.h"

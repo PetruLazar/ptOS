@@ -1,7 +1,7 @@
 #include "debug.h"
 #include <keyboard.h>
 #include "../utils/isriostream.h"
-#include "../core/scheduler.h"
+#include "../core/scheduler/scheduler.h"
 
 using namespace std;
 

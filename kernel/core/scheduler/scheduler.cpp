@@ -1,8 +1,8 @@
 #include "scheduler.h"
-#include "../utils/time.h"
+#include "../../utils/time.h"
 #include <vector.h>
-#include "../cpu/gdt.h"
-#include "../utils/isriostream.h"
+#include "../../cpu/gdt.h"
+#include "../../utils/isriostream.h"
 
 using namespace std;
 

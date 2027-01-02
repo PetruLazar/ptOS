@@ -1,7 +1,7 @@
 #include "exception.h"
 #include <types.h>
 #include "../../utils/isriostream.h"
-#include "../../core/scheduler.h"
+#include "../../core/scheduler/scheduler.h"
 #include "../../core/sys.h"
 #include "../../debug/debug.h"
 

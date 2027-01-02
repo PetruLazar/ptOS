@@ -6,7 +6,7 @@
 #include "../../core/paging.h"
 #include "../../core/mem.h"
 #include "../../core/filesystem/filesystem.h"
-#include "../../core/scheduler.h"
+#include "../../core/scheduler/scheduler.h"
 #include "../../debug/verbose.h"
 
 using namespace Disk;

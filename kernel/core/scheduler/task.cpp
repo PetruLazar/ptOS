@@ -1,9 +1,9 @@
 #include "task.h"
-#include "filesystem/filesystem.h"
+#include "../filesystem/filesystem.h"
 #include "mem.h"
 #include <iostream.h>
 #include <math.h>
-#include "../cpu/gdt.h"
+#include "../../cpu/gdt.h"
 
 using namespace std;
 

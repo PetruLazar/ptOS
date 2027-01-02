@@ -3,7 +3,7 @@
 #include "controller/pic.h"
 #include "../../core/sys.h"
 #include "../../core/paging.h"
-#include "../../core/scheduler.h"
+#include "../../core/scheduler/scheduler.h"
 #include "../gdt.h"
 
 namespace IDT
